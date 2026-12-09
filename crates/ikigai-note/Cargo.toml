@@ -1,0 +1,15 @@
+[package]
+name = "ikigai-note"
+description = "Linked notes as resources: pages, blocks, journals, tags and annotations under urn:note:, composed over a knowledge graph."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme = "../../README.md"
+keywords = ["ikigai", "roc", "notes", "knowledge-graph", "rdf"]
+categories = ["wasm"]
+# A scaffold: nothing is published until the names are built and tested.
+publish = false
+
+[dependencies]
