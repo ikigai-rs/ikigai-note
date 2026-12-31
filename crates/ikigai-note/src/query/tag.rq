@@ -1,0 +1,12 @@
+# The titles of the pages carrying the tag ?tag (bound as a term) or a narrower tag, on the
+# page itself or on one of its blocks.
+PREFIX dcterms: <http://purl.org/dc/terms/>
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+PREFIX note: <https://ikigai-rs.dev/ns/note#>
+SELECT DISTINCT ?title ?tag WHERE {
+  ?concept skos:notation ?tag .
+  ?narrower skos:broader* ?concept .
+  { ?page note:tag ?narrower . } UNION { ?block note:tag ?narrower ; dcterms:isPartOf ?page . }
+  ?page dcterms:title ?title .
+}
+ORDER BY ?title

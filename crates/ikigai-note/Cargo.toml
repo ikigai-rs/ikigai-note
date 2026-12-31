@@ -9,7 +9,56 @@ repository.workspace = true
 readme = "../../README.md"
 keywords = ["ikigai", "roc", "notes", "knowledge-graph", "rdf"]
 categories = ["wasm"]
-# A scaffold: nothing is published until the names are built and tested.
+# Nothing is published until the names are built and tested.
 publish = false
 
 [dependencies]
+# The released kernel, from crates.io, so a host links exactly one `ikigai-core`.
+# ⚠ Under 0.x a caret is a range: `"0.5.7"` is `<0.6.0`.
+ikigai-core = "0.5.7"
+async-trait = "0.1"
+# The names this crate composes over: a source's graph and a document's IRI, from their home.
+# 0.1.3 carries the lift, the mapping and ingest (ledger #4800). ⚠ `"0.1.3"` is `<0.2.0`.
+ikigai-knowledge = "0.1.3"
+# The store's shared SPARQL term helpers (`sparql::bindings_json`, `sparql::Literal`): every
+# value a query takes reaches it as a TERM through `bindings=`, never spliced into the text.
+# Default features off: the in-memory build, which lints for wasm32. ⚠ `"0.7.1"` is `<0.8.0`.
+ikigai-store = { version = "0.7.1", default-features = false }
+# The store's `application/sparql-results+json` rows are read with the shared JSON parser.
+serde_json = "1"
+# A corpus declaration is Turtle, parsed by the RDF library the ecosystem already links.
+# ⚠ `"0.3.5"` is `<0.4.0` and `"0.2.5"` is `<0.3.0`.
+oxrdf = "0.3.5"
+oxttl = "0.2.5"
+# A name's segments arrive percent-encoded; they are decoded by the shared crate.
+percent-encoding = "2"
+
+# oxrdf draws on `rand`; on wasm32-unknown-unknown its entropy comes from the JS host, as in
+# ikigai-knowledge. This crate never mints a blank node.
+[target.'cfg(target_family = "wasm")'.dependencies]
+getrandom = { version = "0.3", features = ["wasm_js"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+getrandom04 = { package = "getrandom", version = "0.4", features = ["wasm_js"] }
+
+[dev-dependencies]
+futures = "0.3"
+# The file module a host binds at `urn:note:file:path:{path}`. ⚠ `"0.7.0"` is `<0.8.0`.
+ikigai-fs = "0.7.0"
+# The module recipe as one test (`tests/conformance.rs`). 0.16.0 is the conformance on core
+# 0.5; every check runs by default. ⚠ `"0.16.0"` is `<0.17.0`.
+ikigai-conformance = "0.16.0"
+# The Markdown lift with the linked-note profile, so `tests/vault.rs` lifts the sample vault
+# for real and runs the pack's mapping over it. 0.7.1 carries the profile. ⚠ `"0.7.1"` is `<0.8.0`.
+ikigai-markdown = "0.7.1"
+# The org lift (`urn:org:lift`), so `tests/vault.rs` lifts the vault's org files for real.
+# 0.7.1 carries the lift. ⚠ `"0.7.1"` is `<0.8.0`.
+ikigai-org = "0.7.1"
+# ikigai-sparql at urn:sparql:construct, where knowledge runs a source's mapping, so
+# `tests/ingest.rs` ingests the sample vault the way a host does. ⚠ `"0.7.1"` is `<0.8.0`.
+ikigai-sparql = "0.7.1"
+# ikigai-ui's lens format, so `tests/vault.rs` parses each of the pack's lenses with the
+# parser a host uses and checks its query is read-only. ⚠ `"0.7.0"` is `<0.8.0`.
+ikigai-ui = "0.7.0"
+# The pack's manifest is TOML, read by `tests/ingest.rs` to install the pack.
+toml = "0.8"

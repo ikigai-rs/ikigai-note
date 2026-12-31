@@ -1,0 +1,81 @@
+# The note pack's mapping for Markdown lifted by ikigai-markdown with the linked-note profile
+# on (md:wikilink, md:tag, md:blockAddress, md:property, md:embed). A knowledge source names
+# it as its `knowledge:mapping`; it runs over one document's structure and writes the graph
+# the urn:note: names read (README, "The graph the names read"). No blank nodes.
+#
+# - A page is the document; its title is its file name without `.md`.
+# - `alias:: X` is skos:altLabel; `author::`, `date::`, `source::` and `description::` are
+#   Dublin Core (dcterms:creator, dcterms:date, dcterms:source, dcterms:description).
+# - A block is part of its page, with its text and the id the lift gave it.
+# - `[[Name]]` and `![[Name]]` are note:linkName "Name" on their block, resolved on read.
+# - `#a/b` is the SKOS concept urn:note:concept:name:a%2Fb, skos:broader the concept of `a`.
+PREFIX md: <https://ikigai-rs.dev/ns/md#>
+PREFIX dcterms: <http://purl.org/dc/terms/>
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+PREFIX note: <https://ikigai-rs.dev/ns/note#>
+CONSTRUCT {
+  ?doc dcterms:title ?title .
+  ?doc skos:altLabel ?alias .
+  ?doc ?predicate ?pvalue .
+  ?block dcterms:isPartOf ?doc ;
+         note:text ?text ;
+         note:blockId ?id ;
+         note:linkName ?target ;
+         note:tag ?concept .
+  ?concept a skos:Concept ;
+           skos:notation ?tag ;
+           skos:broader ?parent .
+  ?parent a skos:Concept ;
+          skos:notation ?parentTag .
+}
+WHERE {
+  ?doc a md:Document ;
+       md:path ?path .
+  # At the top level: a BIND inside a UNION branch cannot see ?path.
+  BIND (REPLACE(REPLACE(?path, "^.*/", ""), "[.]md$", "") AS ?title)
+  {
+    ?alias_node a md:Property ; md:document ?doc ; md:key "alias" ; md:value ?alias .
+    # `alias::` with nothing after it is no alias: an empty one is in every block's text.
+    FILTER (?alias != "")
+  }
+  UNION
+  {
+    VALUES (?key ?predicate) {
+      ("author" dcterms:creator)
+      ("date" dcterms:date)
+      ("source" dcterms:source)
+      ("description" dcterms:description)
+    }
+    ?property a md:Property ; md:document ?doc ; md:key ?key ; md:value ?pvalue .
+  }
+  UNION
+  {
+    ?block md:document ?doc ; md:text ?text .
+  }
+  UNION
+  {
+    ?block md:document ?doc ; md:blockId ?id .
+  }
+  UNION
+  {
+    ?link md:document ?doc ; md:block ?block ; md:targetName ?target .
+  }
+  UNION
+  {
+    ?tag_node a md:Tag ; md:document ?doc ; md:block ?block ; md:value ?tag .
+    BIND (IRI(CONCAT("urn:note:concept:name:", ENCODE_FOR_URI(?tag))) AS ?concept)
+  }
+  UNION
+  {
+    # Each tag's own ancestors, so `#a/b/c` alone still puts `a/b` under `a`: the tag's first
+    # ?depth segments, each broader than the one a segment longer. Sixteen levels.
+    VALUES ?depth { 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 }
+    ?nested a md:Tag ; md:document ?doc ; md:value ?whole .
+    BIND (CONCAT("^((?:[^/]+/){", STR(?depth), "}[^/]+)(?:/.*)?$") AS ?prefix)
+    FILTER (REGEX(?whole, ?prefix))
+    BIND (REPLACE(?whole, ?prefix, "$1") AS ?tag)
+    BIND (IRI(CONCAT("urn:note:concept:name:", ENCODE_FOR_URI(?tag))) AS ?concept)
+    BIND (REPLACE(?tag, "/[^/]*$", "") AS ?parentTag)
+    BIND (IRI(CONCAT("urn:note:concept:name:", ENCODE_FOR_URI(?parentTag))) AS ?parent)
+  }
+}

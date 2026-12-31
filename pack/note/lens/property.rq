@@ -1,0 +1,17 @@
+# Each page of the source graph ?focus with its aliases and the properties its mapping knew.
+PREFIX dcterms: <http://purl.org/dc/terms/>
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+SELECT ?focus ?page ?property ?value WHERE {
+  GRAPH ?focus {
+    ?item dcterms:title ?page .
+    VALUES (?predicate ?property) {
+      (skos:altLabel "alias")
+      (dcterms:creator "author")
+      (dcterms:date "date")
+      (dcterms:source "source")
+      (dcterms:description "description")
+    }
+    ?item ?predicate ?value .
+  }
+}
+ORDER BY ?page ?property ?value

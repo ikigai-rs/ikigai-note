@@ -1,0 +1,28 @@
+# Every tag as a SKOS concept, with its broader tag and the count of pages carrying it or a
+# narrower tag.
+PREFIX dcterms: <http://purl.org/dc/terms/>
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+PREFIX note: <https://ikigai-rs.dev/ns/note#>
+CONSTRUCT {
+  ?concept a skos:Concept ;
+           skos:notation ?tag ;
+           skos:broader ?broader ;
+           note:pageCount ?pages .
+}
+WHERE {
+  {
+    SELECT ?concept ?tag (COUNT(DISTINCT ?page) AS ?pages) WHERE {
+      ?concept a skos:Concept ;
+               skos:notation ?tag .
+      OPTIONAL {
+        ?narrower skos:broader* ?concept .
+        # A tagged block is not a page: only what is part of nothing counts here. (A join on
+        # the page's title says the same and takes seconds at 5,000 pages.)
+        { ?page note:tag ?narrower . FILTER NOT EXISTS { ?page dcterms:isPartOf ?whole } }
+        UNION { ?block note:tag ?narrower ; dcterms:isPartOf ?page . }
+      }
+    }
+    GROUP BY ?concept ?tag
+  }
+  OPTIONAL { ?concept skos:broader ?broader . }
+}

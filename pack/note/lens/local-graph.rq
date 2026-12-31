@@ -1,0 +1,15 @@
+# The pages of the source graph ?focus and the links between them, resolved by title or
+# alias. The lens's bound, 1,000, caps the nodes drawn.
+PREFIX dcterms: <http://purl.org/dc/terms/>
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX note: <https://ikigai-rs.dev/ns/note#>
+CONSTRUCT { ?page rdfs:label ?label . ?page note:linksTo ?target . } WHERE {
+  GRAPH ?focus {
+    ?page dcterms:title ?label .
+    OPTIONAL {
+      ?block dcterms:isPartOf ?page ; note:linkName ?name .
+      ?target dcterms:title|skos:altLabel ?name .
+    }
+  }
+}

@@ -1,0 +1,14 @@
+# Each block of the source graph ?focus that links to a page, grouped by the page it names
+# (its title or an alias).
+PREFIX dcterms: <http://purl.org/dc/terms/>
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+PREFIX note: <https://ikigai-rs.dev/ns/note#>
+SELECT ?focus ?group ?item ?label WHERE {
+  GRAPH ?focus {
+    ?target dcterms:title ?group .
+    ?target dcterms:title|skos:altLabel ?name .
+    ?item note:linkName ?name ; dcterms:isPartOf ?page .
+    ?page dcterms:title ?label .
+  }
+}
+ORDER BY ?group ?label ?item

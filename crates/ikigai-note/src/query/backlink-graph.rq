@@ -1,0 +1,11 @@
+# The graph face of the backlinks: each linking block, part of its page.
+PREFIX dcterms: <http://purl.org/dc/terms/>
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+PREFIX note: <https://ikigai-rs.dev/ns/note#>
+CONSTRUCT { ?block dcterms:isPartOf ?page ; note:linksTo ?target . }
+WHERE {
+  ?target dcterms:title|skos:altLabel ?name .
+  ?target dcterms:title|skos:altLabel ?label .
+  ?block note:linkName ?label ;
+         dcterms:isPartOf ?page .
+}

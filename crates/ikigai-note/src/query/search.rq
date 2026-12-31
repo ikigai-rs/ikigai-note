@@ -1,0 +1,18 @@
+# A text match for ?q (bound as a term): the pages whose title or alias holds it, by title,
+# and the blocks whose text holds it.
+PREFIX dcterms: <http://purl.org/dc/terms/>
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+PREFIX note: <https://ikigai-rs.dev/ns/note#>
+SELECT DISTINCT ?title ?block ?q WHERE {
+  {
+    ?page dcterms:title|skos:altLabel ?label ;
+          dcterms:title ?title .
+    FILTER (CONTAINS(LCASE(?label), LCASE(?q)))
+  }
+  UNION
+  {
+    ?block note:text ?text .
+    FILTER (CONTAINS(LCASE(?text), LCASE(?q)))
+  }
+}
+ORDER BY DESC(BOUND(?title)) ?title ?block

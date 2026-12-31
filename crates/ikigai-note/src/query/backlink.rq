@@ -1,0 +1,12 @@
+# Every block that links to the page whose title or alias is ?name (bound as a term), by its
+# title or any of its aliases, with the page the block is on.
+PREFIX dcterms: <http://purl.org/dc/terms/>
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+PREFIX note: <https://ikigai-rs.dev/ns/note#>
+SELECT DISTINCT ?block ?page ?name WHERE {
+  ?target dcterms:title|skos:altLabel ?name .
+  ?target dcterms:title|skos:altLabel ?label .
+  ?block note:linkName ?label ;
+         dcterms:isPartOf ?page .
+}
+ORDER BY ?page ?block

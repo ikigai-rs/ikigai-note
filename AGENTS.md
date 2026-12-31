@@ -1,6 +1,6 @@
 # Working in this repository
 
-`ikigai-note` is a scaffold today: linked notes as resources under `urn:note:`. These rules are
+`ikigai-note`: linked notes as resources under `urn:note:`. These rules are
 for every agent and every person working here. `CLAUDE.md` is a link to this file.
 
 - **Names before code.** A page, a block, a journal page and a tag are alias rules and

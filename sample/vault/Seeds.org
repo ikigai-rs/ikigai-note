@@ -1,0 +1,4 @@
+#+TITLE: Seeds
+
+* Notes :alpha:
+Seeds for the [[Orchard]], tended like the big idea.

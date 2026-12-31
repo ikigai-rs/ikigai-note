@@ -1,0 +1,19 @@
+# Each block of the source graph ?focus whose text holds another page's title or alias and
+# that does not link to it, grouped by the page it mentions.
+PREFIX dcterms: <http://purl.org/dc/terms/>
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+PREFIX note: <https://ikigai-rs.dev/ns/note#>
+SELECT ?focus ?group ?item ?label WHERE {
+  GRAPH ?focus {
+    ?target dcterms:title ?group .
+    ?target dcterms:title|skos:altLabel ?name .
+    ?item note:text ?label ; dcterms:isPartOf ?page .
+    FILTER (?page != ?target)
+    FILTER (CONTAINS(LCASE(?label), LCASE(?name)))
+    FILTER NOT EXISTS {
+      ?item note:linkName ?linked .
+      ?target dcterms:title|skos:altLabel ?linked .
+    }
+  }
+}
+ORDER BY ?group ?label

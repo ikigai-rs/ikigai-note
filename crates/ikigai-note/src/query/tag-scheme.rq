@@ -1,0 +1,7 @@
+# Every tag, by its notation, in order.
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+SELECT DISTINCT ?tag WHERE {
+  ?concept a skos:Concept ;
+           skos:notation ?tag .
+}
+ORDER BY ?tag

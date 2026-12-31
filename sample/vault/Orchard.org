@@ -1,0 +1,9 @@
+#+TITLE: Orchard
+#+FILETAGS: :project:
+
+* Planting
+:PROPERTIES:
+:ID: plant
+:AUTHOR: Ada
+:END:
+Plant near the [[Garden]] and come back [[Home]].

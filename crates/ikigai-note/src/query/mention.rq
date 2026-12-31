@@ -1,0 +1,18 @@
+# Blocks on other pages whose text holds the page's title or an alias (?name bound as a term)
+# and that do not link to it.
+PREFIX dcterms: <http://purl.org/dc/terms/>
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+PREFIX note: <https://ikigai-rs.dev/ns/note#>
+SELECT DISTINCT ?block ?name WHERE {
+  ?target dcterms:title|skos:altLabel ?name .
+  ?target dcterms:title|skos:altLabel ?label .
+  ?block note:text ?text ;
+         dcterms:isPartOf ?page .
+  FILTER (?page != ?target)
+  FILTER (CONTAINS(LCASE(?text), LCASE(?label)))
+  FILTER NOT EXISTS {
+    ?block note:linkName ?linked .
+    ?target dcterms:title|skos:altLabel ?linked .
+  }
+}
+ORDER BY ?block

@@ -1,0 +1,55 @@
+@prefix note: <https://ikigai-rs.dev/ns/note#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+# The few terms ikigai-note adds. Everything else a notebook says is Dublin Core (a page's
+# title, a block being part of its page), SKOS (a tag, its broader tag, an alias) or Web
+# Annotation, in the vocabulary the data already speaks.
+
+note:source a rdf:Property ;
+    rdfs:label "source" ;
+    rdfs:comment "A corpus declaration names a knowledge source whose graph holds its pages, by the source's name." ;
+    rdfs:range xsd:string .
+
+note:journalSource a rdf:Property ;
+    rdfs:label "journal source" ;
+    rdfs:comment "The knowledge source that holds the corpus's journal, by name." ;
+    rdfs:range xsd:string .
+
+note:journalPattern a rdf:Property ;
+    rdfs:label "journal pattern" ;
+    rdfs:comment "The path of a journal day's document within the journal source, with {date} where the day goes, as YYYY-MM-DD." ;
+    rdfs:range xsd:string .
+
+note:tagScheme a rdf:Property ;
+    rdfs:label "tag scheme" ;
+    rdfs:comment "The IRI of the SKOS concept scheme the corpus's tags belong to." .
+
+note:blockId a rdf:Property ;
+    rdfs:label "block id" ;
+    rdfs:comment "The id the lift gave a block (a caret address or an id property), unique within its page." ;
+    rdfs:range xsd:string .
+
+note:text a rdf:Property ;
+    rdfs:label "text" ;
+    rdfs:comment "A block's text as written, which mentions and search read." ;
+    rdfs:range xsd:string .
+
+note:linkName a rdf:Property ;
+    rdfs:label "link name" ;
+    rdfs:comment "The name a block's link gives its target page, unresolved: a page's title or one of its aliases. A mapping runs over one document and cannot resolve a name to a page; the read side does." ;
+    rdfs:range xsd:string .
+
+note:linksTo a rdf:Property ;
+    rdfs:label "links to" ;
+    rdfs:comment "A block links to a page: what the backlink graph face states once a link name is resolved." .
+
+note:tag a rdf:Property ;
+    rdfs:label "tag" ;
+    rdfs:comment "A page or a block carries a tag, a SKOS concept named by its skos:notation." .
+
+note:pageCount a rdf:Property ;
+    rdfs:label "page count" ;
+    rdfs:comment "How many pages carry a tag or a narrower one." ;
+    rdfs:range xsd:integer .

@@ -1,0 +1,9 @@
+# The tags of the source graph ?focus as a tree: each concept under its broader one.
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+SELECT ?focus ?item ?label ?broader WHERE {
+  GRAPH ?focus {
+    ?item a skos:Concept ; skos:notation ?label .
+    OPTIONAL { ?item skos:broader ?broader }
+  }
+}
+ORDER BY ?label ?item
