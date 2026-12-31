@@ -166,15 +166,39 @@ fn binding(inv: &Invocation<'_>, name: &str) -> Result<String> {
         .bindings
         .get(name)
         .ok_or_else(|| Error::MissingArgument(name.to_string()))?;
+    let spoken = match name {
+        "c" => "corpus name",
+        "n" => "page name",
+        "id" => "block id",
+        "t" => "tag",
+        "date" => "date",
+        other => other,
+    };
     percent_encoding::percent_decode_str(raw)
         .decode_utf8()
         .map(|s| s.into_owned())
         .map_err(|_| Error::InvalidArgument {
             name: name.to_string(),
             detail: format!(
-                "The {name} `{raw}` is not UTF-8 once decoded: percent-encode the name's UTF-8 bytes."
+                "The {spoken} `{}` is not UTF-8 once decoded: percent-encode the name's UTF-8 bytes.",
+                shown(raw)
             ),
         })
+}
+
+/// A caller's value as a refusal echoes it: a control character is written as its escape
+/// (`\u{a}`), so a name cannot move a terminal's cursor or add a line to the sentence.
+fn shown(value: &str) -> String {
+    value
+        .chars()
+        .map(|c| {
+            if c.is_control() {
+                c.escape_unicode().to_string()
+            } else {
+                c.to_string()
+            }
+        })
+        .collect()
 }
 
 /// A corpus name is one plain segment, so it never reads as a longer name's parts.
@@ -225,7 +249,8 @@ fn check_date(date: &str) -> Result<()> {
         Err(Error::InvalidArgument {
             name: "date".to_string(),
             detail: format!(
-                "The date `{date}` is not a day written YYYY-MM-DD: name the journal day as, for example, 2026-12-31."
+                "The date `{}` is not a day written YYYY-MM-DD: name the journal day as, for example, 2026-12-31.",
+                shown(date)
             ),
         })
     }
@@ -373,7 +398,10 @@ fn wants_turtle(inv: &Invocation<'_>) -> Result<bool> {
         Some(TURTLE) => Ok(true),
         Some(other) => Err(Error::InvalidArgument {
             name: "as".to_string(),
-            detail: format!("The face `{other}` is not served: ask for text/plain or text/turtle."),
+            detail: format!(
+                "The face `{}` is not served: ask for text/plain or text/turtle.",
+                shown(other)
+            ),
         }),
     }
 }
@@ -385,11 +413,13 @@ async fn resolve_page(inv: &Invocation<'_>, corpus: &Corpus, name: &str) -> Resu
     match pages.len() {
         0 => Err(Error::NotFound(format!(
             "No page named `{name}` in the corpus `{c}`: check the title or an alias, or list the pages at urn:note:page:corpus:{c}.",
+            name = shown(name),
             c = corpus.name
         ))),
         1 => Ok(pages.into_iter().next().expect("one page")),
         n => Err(Error::Conflict(format!(
             "The name `{name}` names {n} pages in the corpus `{c}` ({list}): give each a distinct title or alias.",
+            name = shown(name),
             c = corpus.name,
             list = pages.into_iter().collect::<Vec<_>>().join(", ")
         ))),
@@ -455,6 +485,8 @@ impl Endpoint for Note {
                     .ok_or_else(|| {
                         Error::NotFound(format!(
                             "No block `{id}` on the page `{n}` in the corpus `{c}`: check the block's id.",
+                            id = shown(&id),
+                            n = shown(&n),
                             c = corpus.name
                         ))
                     })?;

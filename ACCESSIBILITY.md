@@ -47,10 +47,16 @@ in `crates/ikigai-note/tests/read.rs`:
 | bad date | The date `{date}` is not a day written YYYY-MM-DD: name the journal day as, for example, 2026-12-31. | `a_journal_day_and_a_bad_date` |
 | empty search | The search `q` is empty: give the words to search for. | `search_answers_names_only` |
 | no corpus | No corpus `{c}` is declared: write corpus/{c}.ttl in the note config home. | `an_undeclared_corpus_is_not_found` |
+| corpus name not plain | The corpus name `{c}` is not plain: use letters, digits, `-` and `_` only. | `every_other_refusal_is_one_pinned_sentence` |
+| corpus with no source | The corpus `{c}` names no source: add note:source with a knowledge source's name to corpus/{c}.ttl. | `every_other_refusal_is_one_pinned_sentence` |
+| no journal declared | The corpus `{c}` declares no journal: add note:journalSource and note:journalPattern to corpus/{c}.ttl. | `every_other_refusal_is_one_pinned_sentence` |
+| declaration not Turtle | The corpus declaration corpus/{c}.ttl is not valid Turtle ({the parser's words}): correct the file. | `every_other_refusal_is_one_pinned_sentence` (its start and end; the parser's words are the RDF library's) |
+| face not served | The face `{as}` is not served: ask for text/plain or text/turtle. | `every_other_refusal_is_one_pinned_sentence` |
+| name not UTF-8 | The {page name, block id, tag, date or corpus name} `{raw}` is not UTF-8 once decoded: percent-encode the name's UTF-8 bytes. | `every_other_refusal_is_one_pinned_sentence` |
 
-Sentences not yet pinned by a test: a corpus name that is not plain, a corpus naming no
-source, a corpus declaring no journal, a declaration that is not valid Turtle, a face that is
-not served, and a name that is not UTF-8 once decoded.
+A value the caller gave is echoed with each control character written as its escape
+(`\u{a}`), so a name cannot move a terminal's cursor or add a line to a sentence
+(`a_refusal_never_echoes_a_control_character`).
 
 The text faces: every list (page list, tag scheme, a tag's pages, backlinks, mentions, search)
 is one name per line with nothing else on the line, pinned exactly by the tests above, so it
@@ -81,15 +87,15 @@ No conformance claim.
 
 | Check | Result | Evidence |
 |---|---|---|
-| Refusal sentences pinned by tests | Pass | seven sentences pinned with `assert_eq!` in `crates/ikigai-note/tests/read.rs` (`cargo test`); six more are not yet pinned, listed under "In scope" |
+| Refusal sentences pinned by tests | Pass | all thirteen sentences pinned in `crates/ikigai-note/tests/read.rs` (`cargo test`); twelve exactly with `assert_eq!`, and the invalid-Turtle sentence by its start and end around the RDF library's words |
 | Text faces are one name per line | Pass | every list face asserted exactly in `crates/ikigai-note/tests/read.rs` |
-| No terminal control characters from untrusted input | Blocked | a name echoed in a refusal is the caller's own decoded input and is not yet stripped of control characters; no test covers it |
+| No terminal control characters from untrusted input | Pass | a refusal escapes each control character it echoes: `a_refusal_never_echoes_a_control_character` sends a newline and an escape sequence in a page name. The list faces hold names only: page names are percent-encoded by `ikigai_core::encode_name`, and block names are IRIs |
 | Text faces read by a screen reader | Blocked | no screen-reader session has been run |
 
 ## Known limitations
 
-- A refusal echoes the name the caller gave, decoded; a name holding a control character would
-  reach a terminal as given. Not yet tested.
+- The invalid-Turtle refusal carries the RDF library's own words about the error, which this
+  crate does not pin.
 
 ## Contributor requirements
 

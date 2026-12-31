@@ -381,3 +381,67 @@ fn an_undeclared_corpus_is_not_found() {
         "No corpus `nope` is declared: write corpus/nope.ttl in the note config home."
     );
 }
+
+#[test]
+fn every_other_refusal_is_one_pinned_sentence() {
+    let h = host("refusals");
+    let dir = h.dir.join("note/corpus");
+    std::fs::write(dir.join("empty.ttl"), "<> <urn:x:y> \"z\" .\n").unwrap();
+    std::fs::write(dir.join("broken.ttl"), "<> <urn:x:y> .\n").unwrap();
+    std::fs::write(
+        dir.join("nojournal.ttl"),
+        "<> <https://ikigai-rs.dev/ns/note#source> \"vault\" .\n",
+    )
+    .unwrap();
+    let e = read(&h, "urn:note:page:corpus:a.b").unwrap_err();
+    assert_eq!(
+        detail(e),
+        "The corpus name `a.b` is not plain: use letters, digits, `-` and `_` only."
+    );
+    let e = read(&h, "urn:note:page:corpus:empty").unwrap_err();
+    assert_eq!(
+        detail(e),
+        "The corpus `empty` names no source: add note:source with a knowledge source's name to corpus/empty.ttl."
+    );
+    let e = read(&h, "urn:note:journal:corpus:nojournal:date:2026-12-30").unwrap_err();
+    assert_eq!(
+        detail(e),
+        "The corpus `nojournal` declares no journal: add note:journalSource and note:journalPattern to corpus/nojournal.ttl."
+    );
+    match read(&h, "urn:note:page:corpus:broken").unwrap_err() {
+        Error::Endpoint(sentence) => assert!(
+            sentence.starts_with("The corpus declaration corpus/broken.ttl is not valid Turtle (")
+                && sentence.ends_with("): correct the file."),
+            "{sentence}"
+        ),
+        other => panic!("{other:?}"),
+    }
+    let e = issue(
+        &h,
+        "urn:note:page:corpus:vault:name:Home",
+        Verb::Source,
+        &[("as", "text/html")],
+        &grant(&h, "vault"),
+    )
+    .unwrap_err();
+    assert_eq!(
+        detail(e),
+        "The face `text/html` is not served: ask for text/plain or text/turtle."
+    );
+    let e = read(&h, "urn:note:page:corpus:vault:name:%FF").unwrap_err();
+    assert_eq!(
+        detail(e),
+        "The page name `%FF` is not UTF-8 once decoded: percent-encode the name's UTF-8 bytes."
+    );
+}
+
+#[test]
+fn a_refusal_never_echoes_a_control_character() {
+    let h = host("control");
+    // A newline and an escape character in a page name, percent-encoded as a name must be.
+    let e = read(&h, "urn:note:page:corpus:vault:name:Gone%0A%1B%5B2J").unwrap_err();
+    assert_eq!(
+        detail(e),
+        "No page named `Gone\\u{a}\\u{1b}[2J` in the corpus `vault`: check the title or an alias, or list the pages at urn:note:page:corpus:vault."
+    );
+}
