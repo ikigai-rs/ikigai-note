@@ -35,6 +35,8 @@ WHERE {
   BIND (REPLACE(REPLACE(?path, "^.*/", ""), "[.]md$", "") AS ?title)
   {
     ?alias_node a md:Property ; md:document ?doc ; md:key "alias" ; md:value ?alias .
+    # `alias::` with nothing after it is no alias: an empty one is in every block's text.
+    FILTER (?alias != "")
   }
   UNION
   {
@@ -62,7 +64,18 @@ WHERE {
   {
     ?tag_node a md:Tag ; md:document ?doc ; md:block ?block ; md:value ?tag .
     BIND (IRI(CONCAT("urn:note:concept:name:", ENCODE_FOR_URI(?tag))) AS ?concept)
-    BIND (IF(CONTAINS(?tag, "/"), REPLACE(?tag, "/[^/]*$", ""), ?unbound) AS ?parentTag)
+  }
+  UNION
+  {
+    # Each tag's own ancestors, so `#a/b/c` alone still puts `a/b` under `a`: the tag's first
+    # ?depth segments, each broader than the one a segment longer. Sixteen levels.
+    VALUES ?depth { 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 }
+    ?nested a md:Tag ; md:document ?doc ; md:value ?whole .
+    BIND (CONCAT("^((?:[^/]+/){", STR(?depth), "}[^/]+)(?:/.*)?$") AS ?prefix)
+    FILTER (REGEX(?whole, ?prefix))
+    BIND (REPLACE(?whole, ?prefix, "$1") AS ?tag)
+    BIND (IRI(CONCAT("urn:note:concept:name:", ENCODE_FOR_URI(?tag))) AS ?concept)
+    BIND (REPLACE(?tag, "/[^/]*$", "") AS ?parentTag)
     BIND (IRI(CONCAT("urn:note:concept:name:", ENCODE_FOR_URI(?parentTag))) AS ?parent)
   }
 }

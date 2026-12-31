@@ -9,7 +9,7 @@ repository.workspace = true
 readme = "../../README.md"
 keywords = ["ikigai", "roc", "notes", "knowledge-graph", "rdf"]
 categories = ["wasm"]
-# A scaffold: nothing is published until the names are built and tested.
+# Nothing is published until the names are built and tested.
 publish = false
 
 [dependencies]

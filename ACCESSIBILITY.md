@@ -14,7 +14,7 @@ Adapted from the [ACCESSIBILITY.md template](https://github.com/mgifford/ACCESSI
 | Field | Value |
 |---|---|
 | Project | ikigai-note: a Rust library that serves linked notes as resources under urn:note: |
-| Published at | not published: a scaffold |
+| Published at | not published |
 | Owner | the maintainers of this repository |
 | Report a barrier | [a GitHub issue](https://github.com/ikigai-rs/ikigai-note/issues/new) |
 | Private channel | [private vulnerability reporting](https://github.com/ikigai-rs/ikigai-note/security/advisories/new), for anything security-sensitive |
@@ -52,11 +52,18 @@ in `crates/ikigai-note/tests/read.rs`:
 | no journal declared | The corpus `{c}` declares no journal: add note:journalSource and note:journalPattern to corpus/{c}.ttl. | `every_other_refusal_is_one_pinned_sentence` |
 | declaration not Turtle | The corpus declaration corpus/{c}.ttl is not valid Turtle ({the parser's words}): correct the file. | `every_other_refusal_is_one_pinned_sentence` (its start and end; the parser's words are the RDF library's) |
 | face not served | The face `{as}` is not served: ask for text/plain or text/turtle. | `every_other_refusal_is_one_pinned_sentence` |
+| graph face where there is none | The face `text/turtle` is not served at this name: ask for text/plain. | `a_name_with_no_graph_face_refuses_turtle` |
+| past the host's bound | Reading the corpus `{c}` took more time or gave a larger answer than this host allows: ask for something narrower, or ask the host's operator for a larger budget. | `a_read_past_the_hosts_bound_is_one_sentence_in_this_crates_words` |
+| source name not plain | The corpus declaration corpus/{c}.ttl names the source `{s}`, which is not a knowledge source's name: use the name of its file under knowledge/source, without .ttl. | `a_declaration_that_cannot_mean_a_journal_or_a_source_says_so` |
+| journal pattern with no day | The journal pattern `{p}` in corpus/{c}.ttl has no {date}, so every day would be one page: write {date} where the day goes, for example journal/{date}.md. | `a_declaration_that_cannot_mean_a_journal_or_a_source_says_so` |
+| journal in another source | The journal source `{s}` in corpus/{c}.ttl is not one of the corpus's sources: add it as a note:source, or name one that is. | `a_declaration_that_cannot_mean_a_journal_or_a_source_says_so` |
 | name not UTF-8 | The {page name, block id, tag, date or corpus name} `{raw}` is not UTF-8 once decoded: percent-encode the name's UTF-8 bytes. | `every_other_refusal_is_one_pinned_sentence` |
 
-A value the caller gave is echoed with each control character written as its escape
-(`\u{a}`), so a name cannot move a terminal's cursor or add a line to a sentence
-(`a_refusal_never_echoes_a_control_character`).
+A value the caller gave is echoed with each control character, line separator and bidirectional
+control written as its escape (`\u{a}`), so a name cannot move a terminal's cursor, add a line to
+a sentence or reorder it, and it is cut at 120 characters
+(`a_refusal_never_echoes_a_control_character`,
+`a_refusal_escapes_what_reorders_or_breaks_it_and_is_never_long`).
 
 The text faces: every list (page list, tag scheme, a tag's pages, backlinks, mentions, search)
 is one name per line with nothing else on the line, pinned exactly by the tests above, so it
@@ -87,7 +94,7 @@ No conformance claim.
 
 | Check | Result | Evidence |
 |---|---|---|
-| Refusal sentences pinned by tests | Pass | all thirteen sentences pinned in `crates/ikigai-note/tests/read.rs` (`cargo test`); twelve exactly with `assert_eq!`, and the invalid-Turtle sentence by its start and end around the RDF library's words |
+| Refusal sentences pinned by tests | Pass | all eighteen sentences pinned in `crates/ikigai-note/tests/read.rs` (`cargo test`); seventeen exactly with `assert_eq!`, and the invalid-Turtle sentence by its start and end around the RDF library's words |
 | Text faces are one name per line | Pass | every list face asserted exactly in `crates/ikigai-note/tests/read.rs` |
 | No terminal control characters from untrusted input | Pass | a refusal escapes each control character it echoes: `a_refusal_never_echoes_a_control_character` sends a newline and an escape sequence in a page name. The list faces hold names only: page names are percent-encoded by `ikigai_core::encode_name`, and block names are IRIs |
 | Text faces read by a screen reader | Blocked | no screen-reader session has been run |
@@ -96,6 +103,10 @@ No conformance claim.
 
 - The invalid-Turtle refusal carries the RDF library's own words about the error, which this
   crate does not pin.
+- A caller who lacks a grant hears the store's or the file module's refusal, not this crate's: it
+  is several sentences long and names every graph the caller may not read.
+- A list face writes a bidirectional control in a file's name as it is, because
+  `ikigai_core::encode_name` keeps it, so a hostile file name can reorder its own line.
 
 ## Contributor requirements
 

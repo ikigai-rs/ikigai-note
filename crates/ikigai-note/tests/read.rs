@@ -34,6 +34,10 @@ impl Drop for Host {
 }
 
 fn host(tag: &str) -> Host {
+    host_over(tag, ikigai_store::DurableStore::in_memory().unwrap())
+}
+
+fn host_over(tag: &str, store: ikigai_store::DurableStore) -> Host {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let dir = std::env::temp_dir().join(format!(
         "ikigai-note-{}-{}-{tag}",
@@ -47,7 +51,6 @@ fn host(tag: &str) -> Host {
         UriTemplate::parse(ikigai_note::FILE_TEMPLATE).unwrap(),
         ikigai_fs::FileEndpoint::new(dir.join("note")).cacheable(),
     );
-    let store = ikigai_store::DurableStore::in_memory().unwrap();
     let spaces: Vec<Arc<dyn Space>> = vec![
         Arc::new(ikigai_note::space()),
         Arc::new(files),
@@ -119,7 +122,8 @@ fn read(h: &Host, iri: &str) -> Result<String, Error> {
 fn detail(e: Error) -> String {
     match e {
         Error::NotFound(s) | Error::Conflict(s) => s,
-        Error::InvalidArgument { detail, .. } => detail,
+        Error::Endpoint(s) => s,
+        Error::InvalidArgument { detail, .. } | Error::OverBudget { detail } => detail,
         other => panic!("an unexpected refusal: {other:?}"),
     }
 }
@@ -443,5 +447,136 @@ fn a_refusal_never_echoes_a_control_character() {
     assert_eq!(
         detail(e),
         "No page named `Gone\\u{a}\\u{1b}[2J` in the corpus `vault`: check the title or an alias, or list the pages at urn:note:page:corpus:vault."
+    );
+}
+
+#[test]
+fn a_tag_counts_pages_and_never_the_blocks_that_carry_it() {
+    let h = host("tag-count");
+    let ttl = issue(
+        &h,
+        "urn:note:tag:corpus:vault",
+        Verb::Source,
+        &[("as", "text/turtle")],
+        &grant(&h, "vault"),
+    )
+    .unwrap();
+    // `project/alpha` is on one block of one page; `project` is on Home, and on Big Idea
+    // through the narrower tag.
+    let count = |concept: &str| {
+        ttl.split(" .\n")
+            .find(|node| node.starts_with(&format!("<urn:note:concept:name:{concept}>")))
+            .and_then(|node| node.split("pageCount> ").nth(1))
+            .and_then(|rest| rest.split_whitespace().next())
+            .map(str::to_string)
+    };
+    assert_eq!(count("project%2Falpha").as_deref(), Some("1"), "{ttl}");
+    assert_eq!(count("project").as_deref(), Some("2"), "{ttl}");
+}
+
+#[test]
+fn a_name_with_no_graph_face_refuses_turtle() {
+    let h = host("text-only");
+    for (iri, args) in [
+        ("urn:note:corpus:name:vault", vec![]),
+        ("urn:note:page:corpus:vault", vec![]),
+        ("urn:note:tag:corpus:vault:name:project", vec![]),
+        ("urn:note:mention:corpus:vault:name:Home", vec![]),
+        ("urn:note:search:corpus:vault", vec![("q", "garden")]),
+    ] {
+        let args: Vec<_> = args.into_iter().chain([("as", "text/turtle")]).collect();
+        let e = issue(&h, iri, Verb::Source, &args, &grant(&h, "vault")).unwrap_err();
+        assert_eq!(
+            detail(e),
+            "The face `text/turtle` is not served at this name: ask for text/plain.",
+            "{iri}"
+        );
+    }
+}
+
+#[test]
+fn a_refusal_escapes_what_reorders_or_breaks_it_and_is_never_long() {
+    let h = host("shown");
+    let e = read(&h, "urn:note:page:corpus:a%0Ab").unwrap_err();
+    assert_eq!(
+        detail(e),
+        "The corpus name `a\\u{a}b` is not plain: use letters, digits, `-` and `_` only."
+    );
+    // A right-to-left override, an isolate and a line separator.
+    let e = read(
+        &h,
+        "urn:note:page:corpus:vault:name:x%E2%80%AEy%E2%81%A6z%E2%80%A8",
+    )
+    .unwrap_err();
+    assert_eq!(
+        detail(e),
+        "No page named `x\\u{202e}y\\u{2066}z\\u{2028}` in the corpus `vault`: check the title or an alias, or list the pages at urn:note:page:corpus:vault."
+    );
+    let long = "x".repeat(100_000);
+    let e = read(&h, &format!("urn:note:page:corpus:vault:name:{long}")).unwrap_err();
+    assert_eq!(
+        detail(e),
+        format!("No page named `{}…` in the corpus `vault`: check the title or an alias, or list the pages at urn:note:page:corpus:vault.", "x".repeat(120))
+    );
+}
+
+#[test]
+fn a_declaration_that_cannot_mean_a_journal_or_a_source_says_so() {
+    let h = host("declaration");
+    let declare = |name: &str, body: &str| {
+        std::fs::write(
+            h.dir.join(format!("note/corpus/{name}.ttl")),
+            format!("@prefix note: <https://ikigai-rs.dev/ns/note#> .\n<> {body} .\n"),
+        )
+        .unwrap();
+    };
+    declare(
+        "nodate",
+        "note:source \"vault\" ; note:journalSource \"vault\" ; note:journalPattern \"Home.md\"",
+    );
+    declare("elsewhere", "note:source \"vault\" ; note:journalSource \"work\" ; note:journalPattern \"journal/{date}.md\"");
+    declare(
+        "spaced",
+        "note:source \"vault urn:knowledge:graph:source:work\"",
+    );
+    // Before, every day of this corpus was the page Home.
+    let e = read(&h, "urn:note:journal:corpus:nodate:date:1999-01-01").unwrap_err();
+    assert_eq!(
+        detail(e),
+        "The journal pattern `Home.md` in corpus/nodate.ttl has no {date}, so every day would be one page: write {date} where the day goes, for example journal/{date}.md."
+    );
+    // Before, "nothing was written that day", whatever was.
+    let e = read(&h, "urn:note:journal:corpus:elsewhere:date:2026-12-30").unwrap_err();
+    assert_eq!(
+        detail(e),
+        "The journal source `work` in corpus/elsewhere.ttl is not one of the corpus's sources: add it as a note:source, or name one that is."
+    );
+    // Before, one source's name read as two graphs.
+    let e = issue(
+        &h,
+        "urn:note:page:corpus:spaced",
+        Verb::Source,
+        &[],
+        &Capability::root(),
+    )
+    .unwrap_err();
+    assert_eq!(
+        detail(e),
+        "The corpus declaration corpus/spaced.ttl names the source `vault urn:knowledge:graph:source:work`, which is not a knowledge source's name: use the name of its file under knowledge/source, without .ttl."
+    );
+}
+
+#[test]
+fn a_read_past_the_hosts_bound_is_one_sentence_in_this_crates_words() {
+    use ikigai_store::budget::{AnswerBound, AnswerBudget};
+    let store = ikigai_store::DurableStore::in_memory()
+        .unwrap()
+        .with_answer_budget(AnswerBudget::new(AnswerBound::new(2, 1 << 20).unwrap()));
+    let h = host_over("budget", store);
+    let e = read(&h, "urn:note:page:corpus:vault").unwrap_err();
+    assert!(matches!(e, Error::OverBudget { .. }), "{e:?}");
+    assert_eq!(
+        detail(e),
+        "Reading the corpus `vault` took more time or gave a larger answer than this host allows: ask for something narrower, or ask the host's operator for a larger budget."
     );
 }

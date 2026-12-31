@@ -132,6 +132,11 @@ fn issue(
 }
 
 fn host() -> Host {
+    host_with(&[])
+}
+
+/// The sample vault with `extra` files (a path in the vault, its text) beside it.
+fn host_with(extra: &[(&str, &str)]) -> Host {
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     // One directory per host: the tests run at once, and each removes its own when it drops.
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -142,6 +147,11 @@ fn host() -> Host {
     ));
     let knowledge = dir.join("knowledge");
     copy(&repo.join("sample/vault"), &knowledge.join("vault"));
+    for (path, text) in extra {
+        let file = knowledge.join("vault").join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, text).unwrap();
+    }
     install(&repo.join("pack/note"), &dir);
     std::fs::create_dir_all(knowledge.join("source")).unwrap();
     for (name, include, lift, mapping) in [
@@ -210,12 +220,16 @@ fn host() -> Host {
 }
 
 fn read(h: &Host, iri: &str) -> Result<String, Error> {
+    ask(h, iri, &[])
+}
+
+fn ask(h: &Host, iri: &str, args: &[(&str, &str)]) -> Result<String, Error> {
     let cap = Capability::scoped([
         format!("urn:cap:fs:read:{}", h.dir.join("note").display()),
         ikigai_store::cap_read_graph(&ikigai_knowledge::source_graph("vault-md")),
         ikigai_store::cap_read_graph(&ikigai_knowledge::source_graph("vault-org")),
     ]);
-    issue(&h.kernel, iri, Verb::Source, &[], &cap)
+    issue(&h.kernel, iri, Verb::Source, args, &cap)
 }
 
 #[test]
@@ -291,4 +305,90 @@ fn a_changed_file_recomputes_its_page_backlinks_and_tags() {
     let after = read(&h, "urn:note:backlink:corpus:vault:name:Home").unwrap();
     assert_eq!(after.lines().count(), 4, "{after}");
     assert!(after.contains("Seeds.org"), "{after}");
+}
+
+#[test]
+fn a_deep_tag_alone_is_under_each_of_its_ancestors() {
+    let h = host_with(&[("Deep.md", "Only #a/b/c here.\n")]);
+    for tag in ["a", "a/b", "a/b/c"] {
+        assert_eq!(
+            read(&h, &format!("urn:note:tag:corpus:vault:name:{tag}")).unwrap(),
+            "urn:note:page:corpus:vault:name:Deep\n",
+            "{tag}"
+        );
+    }
+}
+
+#[test]
+fn an_empty_alias_is_no_alias() {
+    let h = host_with(&[("Blank.md", "alias::\n\nNothing else.\n")]);
+    // An empty alias is held by every text, so every block of the vault was a mention.
+    assert_eq!(
+        read(&h, "urn:note:mention:corpus:vault:name:Blank").unwrap(),
+        ""
+    );
+}
+
+#[test]
+fn an_org_file_is_a_page_whatever_the_case_of_its_keys_and_with_no_title() {
+    let h = host_with(&[
+        (
+            "lower.org",
+            "#+title: Lower\n#+alias: Down\n\n* H\n:PROPERTIES:\n:id: low\n:author: Ada\n:END:\n",
+        ),
+        ("untitled.org", "* Notes :loose:\nSee [[Home]].\n"),
+    ]);
+    let lower = "urn:knowledge:document:source:vault-org:id:lower.org\n";
+    for name in ["Lower", "Down"] {
+        assert_eq!(
+            read(&h, &format!("urn:note:page:corpus:vault:name:{name}")).unwrap(),
+            lower
+        );
+    }
+    read(&h, "urn:note:block:corpus:vault:page:Lower:id:low").unwrap();
+    let ttl = ask(
+        &h,
+        "urn:note:page:corpus:vault:name:Lower",
+        &[("as", "text/turtle")],
+    )
+    .unwrap();
+    assert!(ttl.contains("http://purl.org/dc/terms/creator"), "{ttl}");
+    // No `#+TITLE:`: the file name, so its tag and its page are not lost.
+    assert_eq!(
+        read(&h, "urn:note:tag:corpus:vault:name:loose").unwrap(),
+        "urn:note:page:corpus:vault:name:untitled\n"
+    );
+    // A stated title is the only one.
+    let pages = read(&h, "urn:note:page:corpus:vault").unwrap();
+    assert!(!pages.contains(":name:lower\n"), "{pages}");
+}
+
+#[test]
+fn an_org_list_item_is_a_block_with_its_text() {
+    let h = host_with(&[(
+        "Items.org",
+        "#+TITLE: Items\n\n- a zebra crossing\n- a horse\n",
+    )]);
+    let found = ask(&h, "urn:note:search:corpus:vault", &[("q", "zebra")]).unwrap();
+    assert_eq!(found.lines().count(), 1, "{found}");
+    assert!(found.contains("Items.org"), "{found}");
+}
+
+#[test]
+fn a_journal_in_a_folder_whose_name_holds_a_space_or_an_accent() {
+    let folder = "Daily Notes caf\u{e9}";
+    let h = host_with(&[(&format!("{folder}/2026-12-30.md"), "A day.\n")]);
+    std::fs::write(
+        h.dir.join("note/corpus/daily.ttl"),
+        CORPUS.replace("journal/{date}", &format!("{folder}/{{date}}")),
+    )
+    .unwrap();
+    // The document's name is knowledge's, spelled as the file module spells the path.
+    assert_eq!(
+        read(&h, "urn:note:journal:corpus:daily:date:2026-12-30").unwrap(),
+        format!(
+            "urn:knowledge:document:source:vault-md:id:{}\n",
+            ikigai_fs::encode_file_path(&format!("{folder}/2026-12-30.md"))
+        )
+    );
 }

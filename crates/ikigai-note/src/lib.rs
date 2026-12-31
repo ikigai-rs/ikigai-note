@@ -189,20 +189,44 @@ fn binding(inv: &Invocation<'_>, name: &str) -> Result<String> {
         })
 }
 
-/// A caller's value as a refusal echoes it: a control character is written as its escape
-/// (`\u{a}`), so a name cannot move a terminal's cursor or add a line to the sentence.
+/// The most characters of a caller's value a refusal echoes.
+const SHOWN_CHARS: usize = 120;
+
+/// A caller's value as a refusal echoes it: a control character, a line or paragraph
+/// separator or a bidirectional control is written as its escape (`\u{a}`), so a name cannot
+/// move a terminal's cursor, add a line to the sentence or reorder it; past
+/// [`SHOWN_CHARS`] characters it is cut, and `…` says so.
 fn shown(value: &str) -> String {
-    value
-        .chars()
+    let mut chars = value.chars();
+    let mut out: String = chars
+        .by_ref()
+        .take(SHOWN_CHARS)
         .map(|c| {
-            if c.is_control() {
+            let hidden = c.is_control()
+                || matches!(c, '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
+            if hidden {
                 c.escape_unicode().to_string()
             } else {
                 c.to_string()
             }
         })
-        .collect()
+        .collect();
+    if chars.next().is_some() {
+        out.push('…');
+    }
+    out
 }
+
+/// A journal pattern's path as knowledge spells a document's id: every byte but the
+/// unreserved ones and `/` percent-encoded, which is `ikigai_fs::encode_file_path`'s rule
+/// (pinned against it in `tests/ingest.rs`). Not called there: that crate opens files, and this
+/// one must not depend on it outside its tests.
+const DOCUMENT_PATH: percent_encoding::AsciiSet = percent_encoding::NON_ALPHANUMERIC
+    .remove(b'-')
+    .remove(b'.')
+    .remove(b'_')
+    .remove(b'~')
+    .remove(b'/');
 
 /// A corpus name is one plain segment, so it never reads as a longer name's parts.
 fn check_corpus(corpus: &str) -> Result<()> {
@@ -216,7 +240,8 @@ fn check_corpus(corpus: &str) -> Result<()> {
         Err(Error::InvalidArgument {
             name: "c".to_string(),
             detail: format!(
-                "The corpus name `{corpus}` is not plain: use letters, digits, `-` and `_` only."
+                "The corpus name `{}` is not plain: use letters, digits, `-` and `_` only.",
+                shown(corpus)
             ),
         })
     }
@@ -307,6 +332,18 @@ async fn corpus(inv: &Invocation<'_>, name: &str) -> Result<Corpus> {
         };
         match triple.predicate.as_str().strip_prefix(NOTE) {
             Some("source") => {
+                // Knowledge's own rule for a source's name. Unchecked, a space in it would
+                // read as a second graph in the store's `graph=`.
+                let plain = !value.is_empty()
+                    && value
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'));
+                if !plain {
+                    return Err(Error::Endpoint(format!(
+                        "The corpus declaration corpus/{name}.ttl names the source `{}`, which is not a knowledge source's name: use the name of its file under knowledge/source, without .ttl.",
+                        shown(&value)
+                    )));
+                }
                 corpus.sources.insert(value);
             }
             Some("journalSource") => corpus.journal_source = Some(value),
@@ -337,6 +374,26 @@ fn named(text: &str) -> Result<Term> {
         .map_err(|e| Error::Endpoint(format!("`{text}` is not an IRI: {e}")))
 }
 
+/// The store's refusal of a read past a bound, in this crate's words: the store's own sentence
+/// advises on joins and a `budget=` argument, and a caller of these names can change neither.
+fn past_budget(corpus: &Corpus, error: Error) -> Error {
+    let refused = || {
+        Error::OverBudget {
+        detail: format!(
+            "Reading the corpus `{}` took more time or gave a larger answer than this host allows: ask for something narrower, or ask the host's operator for a larger budget.",
+            corpus.name
+        ),
+    }
+    };
+    match error {
+        // Past its time, the store answers `OverBudget`; past its rows or bytes,
+        // `InvalidArgument` on `query`, an argument no caller here gave.
+        Error::OverBudget { .. } => refused(),
+        Error::InvalidArgument { name, .. } if name == "query" => refused(),
+        other => other,
+    }
+}
+
 /// Run a stored SELECT over the corpus's graphs; the rows, each a map of variable to value.
 async fn select(
     inv: &Invocation<'_>,
@@ -353,7 +410,10 @@ async fn select(
             ArgRef::Inline(QUERY_BUDGET_MS.to_string().into_bytes()),
         )
         .with_arg("as", ArgRef::Inline(RESULTS_JSON.as_bytes().to_vec()));
-    let repr = inv.issue(request).await?;
+    let repr = inv
+        .issue(request)
+        .await
+        .map_err(|e| past_budget(corpus, e))?;
     let parsed: serde_json::Value = serde_json::from_slice(&repr.bytes)
         .map_err(|e| Error::Endpoint(format!("the store answered rows that are not JSON: {e}")))?;
     Ok(parsed["results"]["bindings"]
@@ -378,7 +438,10 @@ async fn construct(
             ArgRef::Inline(QUERY_BUDGET_MS.to_string().into_bytes()),
         )
         .with_arg("as", ArgRef::Inline(TURTLE.as_bytes().to_vec()));
-    let repr = inv.issue(request).await?;
+    let repr = inv
+        .issue(request)
+        .await
+        .map_err(|e| past_budget(corpus, e))?;
     Ok(Representation::new(
         ReprType::new(TURTLE),
         repr.bytes.to_vec(),
@@ -415,6 +478,18 @@ fn wants_turtle(inv: &Invocation<'_>) -> Result<bool> {
             ),
         }),
     }
+}
+
+/// Refuse any face but text for a name that has only that one.
+fn text_only(inv: &Invocation<'_>) -> Result<()> {
+    if wants_turtle(inv)? {
+        return Err(Error::InvalidArgument {
+            name: "as".to_string(),
+            detail: "The face `text/turtle` is not served at this name: ask for text/plain."
+                .to_string(),
+        });
+    }
+    Ok(())
 }
 
 /// The one page `name` names, or NotFound, or Conflict naming each candidate.
@@ -464,6 +539,7 @@ impl Endpoint for Note {
         let answer = match kind {
             Kind::Vocabulary => unreachable!("answered above"),
             Kind::Corpus => {
+                text_only(inv)?;
                 // The declaration as read: its sources, one name per line.
                 lines(corpus.sources.iter().cloned())
             }
@@ -473,7 +549,7 @@ impl Endpoint for Note {
                 alias_face(inv, &corpus, &page).await?
             }
             Kind::PageList => {
-                wants_turtle(inv)?;
+                text_only(inv)?;
                 // The query answers titles; each NAME is built by the shared encoder, as in
                 // the tag arm below.
                 let rows = select(inv, &corpus, Q_PAGE_LIST, &[]).await?;
@@ -519,10 +595,25 @@ impl Endpoint for Note {
                         c = corpus.name
                     )));
                 };
+                if !pattern.contains("{date}") {
+                    return Err(Error::Endpoint(format!(
+                        "The journal pattern `{}` in corpus/{c}.ttl has no {{date}}, so every day would be one page: write {{date}} where the day goes, for example journal/{{date}}.md.",
+                        shown(pattern),
+                        c = corpus.name
+                    )));
+                }
+                if !corpus.sources.contains(source) {
+                    return Err(Error::Endpoint(format!(
+                        "The journal source `{}` in corpus/{c}.ttl is not one of the corpus's sources: add it as a note:source, or name one that is.",
+                        shown(source),
+                        c = corpus.name
+                    )));
+                }
                 // The journal day is an alias onto knowledge's own document name: the
                 // pattern's path, with the day put in, under the declared source.
-                let document =
-                    ikigai_knowledge::document_iri(source, &pattern.replace("{date}", &date));
+                let day = pattern.replace("{date}", &date);
+                let path = percent_encoding::utf8_percent_encode(&day, &DOCUMENT_PATH).to_string();
+                let document = ikigai_knowledge::document_iri(source, &path);
                 let rows = select(inv, &corpus, Q_JOURNAL, &[("page", named(&document)?)]).await?;
                 if rows.is_empty() {
                     return Err(Error::NotFound(format!(
@@ -548,7 +639,7 @@ impl Endpoint for Note {
                 }
             }
             Kind::Tag => {
-                wants_turtle(inv)?;
+                text_only(inv)?;
                 let t = binding(inv, "t")?;
                 let rows = select(inv, &corpus, Q_TAG, &[("tag", literal(&t))]).await?;
                 // A page's NAME is built from its title by the shared encoder: SPARQL has
@@ -571,14 +662,14 @@ impl Endpoint for Note {
                 }
             }
             Kind::Mention => {
-                wants_turtle(inv)?;
+                text_only(inv)?;
                 let n = binding(inv, "n")?;
                 resolve_page(inv, &corpus, &n).await?;
                 let rows = select(inv, &corpus, Q_MENTION, &[("name", literal(&n))]).await?;
                 lines(rows.iter().filter_map(|r| value(r, "block")))
             }
             Kind::Search => {
-                wants_turtle(inv)?;
+                text_only(inv)?;
                 let q = inv.inline_str("q")?.trim().to_string();
                 if q.is_empty() {
                     return Err(Error::InvalidArgument {

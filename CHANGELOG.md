@@ -21,4 +21,4 @@ that carries it.
   every endpoint.
 
 - The repository: a workspace with one empty crate, CI, the agent rules and the accessibility
-  statement. No name under `urn:note:` is served yet.
+  statement.

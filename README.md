@@ -30,7 +30,8 @@ Status: the read side is built and tested (`crates/ikigai-note/tests/read.rs`,
 `tests/vault.rs`, `tests/conformance.rs`). The `note` pack has its two mappings, and
 `tests/ingest.rs` ingests the sample vault with ikigai-knowledge's own ingest and reads the
 names over it. The pack's six lenses and its manifest are
-built; the reading workspace is not. Writes are a later change. Nothing is published.
+built; the reading workspace is not. Writes are a later change. Nothing is published. What a host
+still has to supply before the pack works end to end is under "What a host supplies" below.
 
 ## The resource map, as built
 
@@ -74,6 +75,18 @@ sources, one per format, and its corpus names both (`tests/ingest.rs`).
    note:tagScheme <urn:note:tag:corpus:vault> .
 ```
 
+A `note:source` is a knowledge source's plain name. `note:journalPattern` is the day's path in its
+source, written as the file is named on disk (`Daily Notes/{date}.md`), and must hold `{date}`;
+`note:journalSource` must be one of the corpus's sources. `note:tagScheme` is not read yet.
+
+Every read of a corpus needs the caller's grant on the graph of EVERY source it declares. A caller
+who lacks one is refused by the store, which names the graph; the answer is never quietly partial.
+
+A name is matched as written: case matters, and so does Unicode normalization (`é` as one
+character is not `e` with an accent). A title is a file's name without its folder, so two files of
+one name in two folders are a Conflict. A mention is a match of letters, not of words: the page
+`Art` is mentioned by "start".
+
 ### The graph the names read
 
 What a mapping writes into a source's graph, and what the queries read:
@@ -99,11 +112,11 @@ file, where a host installs it under its config home, and the name the host serv
   the graph above, with no blank nodes. `tests/vault.rs` lifts `sample/vault/` with the real
   lift, runs this mapping in the store, and reads every name over the result.
 - `mapping/org.rq`: the same graph from ikigai-org's `urn:org:lift`. `#+TITLE:` is the title and
-  `#+ALIAS:` an alias. A heading or a paragraph is a block, and a heading's `ID` property is
+  `#+ALIAS:` an alias. A heading, a paragraph or a list item is a block, and a heading's `ID` property is
   its id. `[[target]]` is a link. A heading's tags, its own or inherited from `#+FILETAGS:`,
   are tags. Org tags name no broader tag. `tests/vault.rs`
   (`the_org_files_give_the_same_links_and_tags`) lifts the vault's two org files through the
-  real lift.
+  real lift. A file with no `#+TITLE:` is titled by its file name, still percent-encoded.
 
 - `lens/`: six lenses in ikigai-ui's lens format (`{name}.json` and `{name}.rq`): `backlink`
   (list), `mention` (list), `tag-tree` (tree), `journal` (list, newest first), `property`
@@ -113,6 +126,19 @@ file, where a host installs it under its config home, and the name the host serv
   (`every_lens_parses_and_reads_the_lifted_vault`) parses each lens with
   `ikigai_ui::lens::Lens::parse`, checks its query with `ikigai_ui::lens::read_only`, and runs
   it over the lifted vault.
+
+### What a host supplies
+
+Two pieces the pack needs are in no published crate, so a host that installs the pack alone gets
+no Markdown page and no lens:
+
+- **A lift that turns the linked-note profile on and names the file.** ikigai-knowledge calls the
+  declared lift with `src=` alone. `urn:markdown:lift` then lifts neither links, tags nor
+  properties, and states the document's whole name as its `md:path`, so every title is wrong.
+  `NoteMarkdownLift` in `tests/ingest.rs` is a lift that does both, written for the test.
+- **A Source on each source's graph.** A lens names `urn:knowledge:graph:source:{s}` in its
+  `graphs`, and ikigai-ui reads that name through the kernel. ikigai-knowledge serves only Sink
+  there, so each lens is refused. The tests run the lenses' queries against the store instead.
 
 A Markdown page's title is its file name without `.md`. A property whose key a mapping knows
 becomes a statement in Dublin Core or SKOS:
