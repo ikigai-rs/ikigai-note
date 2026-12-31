@@ -418,6 +418,9 @@ fn wants_turtle(inv: &Invocation<'_>) -> Result<bool> {
 }
 
 /// The one page `name` names, or NotFound, or Conflict naming each candidate.
+///
+/// Counted in Rust because the three outcomes are three different answers (a name, a
+/// NotFound, a Conflict naming each candidate), and a query answers rows, never a refusal.
 async fn resolve_page(inv: &Invocation<'_>, corpus: &Corpus, name: &str) -> Result<String> {
     let rows = select(inv, corpus, Q_PAGE, &[("name", literal(name))]).await?;
     let pages: BTreeSet<String> = rows.iter().filter_map(|r| value(r, "page")).collect();
@@ -471,6 +474,8 @@ impl Endpoint for Note {
             }
             Kind::PageList => {
                 wants_turtle(inv)?;
+                // The query answers titles; each NAME is built by the shared encoder, as in
+                // the tag arm below.
                 let rows = select(inv, &corpus, Q_PAGE_LIST, &[]).await?;
                 lines(
                     rows.iter()
@@ -531,6 +536,7 @@ impl Endpoint for Note {
                 if wants_turtle(inv)? {
                     construct(inv, &corpus, Q_TAG_SCHEME_GRAPH, &[]).await?
                 } else {
+                    // Tag names built by the shared encoder, as in the tag arm below.
                     let rows = select(inv, &corpus, Q_TAG_SCHEME, &[]).await?;
                     lines(rows.iter().filter_map(|r| value(r, "tag")).map(|t| {
                         format!(
@@ -582,7 +588,8 @@ impl Endpoint for Note {
                     });
                 }
                 let rows = select(inv, &corpus, Q_SEARCH, &[("q", literal(&q))]).await?;
-                // Names only, never text: a page by its name, a block by its IRI.
+                // Names only, never text: a page by its name (built by the shared encoder, as
+                // in the tag arm), a block by its IRI.
                 lines(rows.iter().filter_map(|r| {
                     value(r, "title")
                         .map(|t| page_iri(&corpus.name, &t))
