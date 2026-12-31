@@ -1,0 +1,9 @@
+# The journal days of the source graph ?focus: each page titled as a day, newest first.
+PREFIX dcterms: <http://purl.org/dc/terms/>
+SELECT ?focus ?item ?label WHERE {
+  GRAPH ?focus {
+    ?item dcterms:title ?label .
+    FILTER (REGEX(?label, "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"))
+  }
+}
+ORDER BY DESC(?label)

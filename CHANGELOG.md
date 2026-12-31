@@ -14,6 +14,8 @@ that carries it.
 - The `note` pack's mappings, `pack/note/mapping/markdown.rq` and `pack/note/mapping/org.rq`,
   tested over the real ikigai-markdown and ikigai-org lifts of `sample/vault/`, and through
   ikigai-knowledge's own ingest of the vault as two sources in one corpus.
+- The `note` pack's six lenses in ikigai-ui's lens format: backlinks, mentions, the tag tree,
+  the journal by date, page properties, and the local graph bounded at 1,000 nodes.
 - `ikigai_note::space()` names itself `urn:iki:space:note`, and `ikigai-conformance` 0.16 walks
   every endpoint.
 

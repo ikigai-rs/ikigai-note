@@ -57,3 +57,6 @@ ikigai-org = "0.7.1"
 # ikigai-sparql at urn:sparql:construct, where knowledge runs a source's mapping, so
 # `tests/ingest.rs` ingests the sample vault the way a host does. ⚠ `"0.7.1"` is `<0.8.0`.
 ikigai-sparql = "0.7.1"
+# ikigai-ui's lens format, so `tests/vault.rs` parses each of the pack's lenses with the
+# parser a host uses and checks its query is read-only. ⚠ `"0.7.0"` is `<0.8.0`.
+ikigai-ui = "0.7.0"

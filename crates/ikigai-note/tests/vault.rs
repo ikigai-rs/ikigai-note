@@ -326,3 +326,80 @@ fn the_org_files_give_the_same_links_and_tags() {
         "{ttl}"
     );
 }
+
+/// The pack's lenses, each a `{name}.json` and `{name}.rq` in ikigai-ui's lens format.
+const LENSES: [(&str, &str, &str); 6] = [
+    (
+        "backlink",
+        include_str!("../../../pack/note/lens/backlink.json"),
+        include_str!("../../../pack/note/lens/backlink.rq"),
+    ),
+    (
+        "mention",
+        include_str!("../../../pack/note/lens/mention.json"),
+        include_str!("../../../pack/note/lens/mention.rq"),
+    ),
+    (
+        "tag-tree",
+        include_str!("../../../pack/note/lens/tag-tree.json"),
+        include_str!("../../../pack/note/lens/tag-tree.rq"),
+    ),
+    (
+        "journal",
+        include_str!("../../../pack/note/lens/journal.json"),
+        include_str!("../../../pack/note/lens/journal.rq"),
+    ),
+    (
+        "property",
+        include_str!("../../../pack/note/lens/property.json"),
+        include_str!("../../../pack/note/lens/property.rq"),
+    ),
+    (
+        "local-graph",
+        include_str!("../../../pack/note/lens/local-graph.json"),
+        include_str!("../../../pack/note/lens/local-graph.rq"),
+    ),
+];
+
+#[test]
+fn every_lens_parses_and_reads_the_lifted_vault() {
+    let h = host();
+    let graph = ikigai_knowledge::source_graph("vault");
+    let cap = Capability::scoped([ikigai_store::cap_read_graph(&graph)]);
+    for (name, json, query) in LENSES {
+        ikigai_ui::lens::Lens::parse(json.as_bytes(), name)
+            .unwrap_or_else(|e| panic!("{name}: {e:?}"));
+        ikigai_ui::lens::read_only(query, &[]).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+        // The lens's focus is the source graph, as `graphs: ["{focus}"]` names it.
+        let construct = name == "local-graph";
+        let answer = issue(
+            &h.kernel,
+            if construct {
+                "urn:iki:store:graph-construct"
+            } else {
+                "urn:iki:store:graph-select"
+            },
+            Verb::Source,
+            &[
+                ("graph", &graph),
+                ("query", query),
+                (
+                    "as",
+                    if construct {
+                        "application/n-triples"
+                    } else {
+                        "text/tab-separated-values"
+                    },
+                ),
+            ],
+            &cap,
+        )
+        .unwrap_or_else(|e| panic!("{name}: {e:?}"));
+        // A header and at least one row, or at least one triple.
+        let wanted = if construct { 1 } else { 2 };
+        assert!(
+            answer.lines().count() >= wanted,
+            "{name} read nothing:\n{answer}"
+        );
+    }
+}

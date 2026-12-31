@@ -29,7 +29,8 @@ A host mounts it. The first is
 Status: the read side is built and tested (`crates/ikigai-note/tests/read.rs`,
 `tests/vault.rs`, `tests/conformance.rs`). The `note` pack has its two mappings, and
 `tests/ingest.rs` ingests the sample vault with ikigai-knowledge's own ingest and reads the
-names over it. The lenses, the reading workspace and the manifest are not built. Writes are a later change. Nothing is published.
+names over it. The pack's six lenses are built; the
+reading workspace and the manifest are not. Writes are a later change. Nothing is published.
 
 ## The resource map, as built
 
@@ -86,7 +87,7 @@ What a mapping writes into a source's graph, and what the queries read:
 | `<page or block> note:tag <concept>` | a tag; `<concept> a skos:Concept ; skos:notation "a/b" ; skos:broader <parent>` |
 ## The `note` pack
 
-`pack/note/` holds data only. Today it holds two files:
+`pack/note/` holds data only: two mappings and six lenses.
 
 - `mapping/markdown.rq`: the SPARQL CONSTRUCT a knowledge source names as its
   `knowledge:mapping`, run over the structure ikigai-markdown lifts with its linked-note profile
@@ -99,6 +100,15 @@ What a mapping writes into a source's graph, and what the queries read:
   are tags. Org tags name no broader tag. `tests/vault.rs`
   (`the_org_files_give_the_same_links_and_tags`) lifts the vault's two org files through the
   real lift.
+
+- `lens/`: six lenses in ikigai-ui's lens format (`{name}.json` and `{name}.rq`): `backlink`
+  (list), `mention` (list), `tag-tree` (tree), `journal` (list, newest first), `property`
+  (table) and `local-graph` (graph, bounded at 1,000 nodes). Each lens's focus is a source's
+  graph, `urn:knowledge:graph:source:{s}`, named by `"graphs": ["{focus}"]`, because a lens
+  can only build the graphs it reads from its focus. `tests/vault.rs`
+  (`every_lens_parses_and_reads_the_lifted_vault`) parses each lens with
+  `ikigai_ui::lens::Lens::parse`, checks its query with `ikigai_ui::lens::read_only`, and runs
+  it over the lifted vault.
 
 A Markdown page's title is its file name without `.md`. A property whose key a mapping knows
 becomes a statement in Dublin Core or SKOS:
