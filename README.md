@@ -39,7 +39,9 @@ doors (`urn:iki:store:graph-select`, `urn:iki:store:graph-construct`) over the c
 one `urn:knowledge:graph:source:{s}` per declared source, under the CALLER's capability. The
 queries are files in `crates/ikigai-note/src/query/`; every value a query takes (a name, an id,
 `q=`) reaches the store as a term through `bindings=`, built by `ikigai_store::sparql`, never
-spliced into the text.
+spliced into the text. Every query carries the store's `budget=` of 5,000 milliseconds
+(`QUERY_BUDGET_MS`), which can only lower the caller's own time budget. No query recurses over
+request input.
 
 | name | kind | answer | query |
 |---|---|---|---|

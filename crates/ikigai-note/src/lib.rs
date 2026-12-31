@@ -70,6 +70,9 @@ const XSD_DATE: &str = "http://www.w3.org/2001/XMLSchema#date";
 const TEXT: &str = "text/plain";
 const TURTLE: &str = "text/turtle";
 const RESULTS_JSON: &str = "application/sparql-results+json";
+/// The time every query here may take, in milliseconds, sent as the store's `budget=`, which
+/// can only lower the caller's own budget: a note's names answer in a moment or not at all.
+pub const QUERY_BUDGET_MS: u32 = 5_000;
 
 const Q_PAGE: &str = include_str!("query/page.rq");
 const Q_PAGE_LIST: &str = include_str!("query/page-list.rq");
@@ -345,6 +348,10 @@ async fn select(
         .with_arg("graph", ArgRef::Inline(corpus.graphs().into_bytes()))
         .with_arg("query", ArgRef::Inline(query.as_bytes().to_vec()))
         .with_arg("bindings", ArgRef::Inline(terms(bindings).into_bytes()))
+        .with_arg(
+            "budget",
+            ArgRef::Inline(QUERY_BUDGET_MS.to_string().into_bytes()),
+        )
         .with_arg("as", ArgRef::Inline(RESULTS_JSON.as_bytes().to_vec()));
     let repr = inv.issue(request).await?;
     let parsed: serde_json::Value = serde_json::from_slice(&repr.bytes)
@@ -366,6 +373,10 @@ async fn construct(
         .with_arg("graph", ArgRef::Inline(corpus.graphs().into_bytes()))
         .with_arg("query", ArgRef::Inline(query.as_bytes().to_vec()))
         .with_arg("bindings", ArgRef::Inline(terms(bindings).into_bytes()))
+        .with_arg(
+            "budget",
+            ArgRef::Inline(QUERY_BUDGET_MS.to_string().into_bytes()),
+        )
         .with_arg("as", ArgRef::Inline(TURTLE.as_bytes().to_vec()));
     let repr = inv.issue(request).await?;
     Ok(Representation::new(
