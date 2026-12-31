@@ -26,8 +26,10 @@ page with every link to it, as one change that refuses as a whole if any file mo
 A host mounts it. The first is
 [ikigai-notebook](https://github.com/ikigai-rs/ikigai-notebook).
 
-Status: the read side is built and tested (`crates/ikigai-note/tests/read.rs`); writes, the
-`note` pack and the end-to-end ingest of a sample vault are not built yet. Nothing is published.
+Status: the read side is built and tested (`crates/ikigai-note/tests/read.rs`,
+`tests/vault.rs`, `tests/conformance.rs`). The `note` pack has its Markdown mapping only: the org
+mapping, the lenses, the reading workspace and the manifest are not built, and nothing here yet
+runs knowledge's own ingest. Writes are a later change. Nothing is published.
 
 ## The resource map, as built
 
@@ -79,7 +81,30 @@ What a mapping writes into a source's graph, and what the queries read:
 | `<block> note:blockId "…"` | the id the lift gave the block |
 | `<block> note:linkName "…"` | a link, by the name it gives its target (resolved on read: a mapping sees one document) |
 | `<page or block> note:tag <concept>` | a tag; `<concept> a skos:Concept ; skos:notation "a/b" ; skos:broader <parent>` |
+## The `note` pack
 
+`pack/note/` holds data only. Today it holds one file:
+
+- `mapping/markdown.rq`: the SPARQL CONSTRUCT a knowledge source names as its
+  `knowledge:mapping`, run over the structure ikigai-markdown lifts with its linked-note profile
+  switched on (`md:wikilink`, `md:tag`, `md:blockAddress`, `md:property`, `md:embed`). It writes
+  the graph above, with no blank nodes. `tests/vault.rs` lifts `sample/vault/` with the real
+  lift, runs this mapping in the store, and reads every name over the result.
+
+A page's title is its file name without `.md`. A property line whose key the mapping knows
+becomes a statement in Dublin Core or SKOS:
+
+| property line | predicate |
+|---|---|
+| `alias:: X` | `skos:altLabel` |
+| `author:: X` | `dcterms:creator` |
+| `date:: X` | `dcterms:date` |
+| `source:: X` | `dcterms:source` |
+| `description:: X` | `dcterms:description` |
+
+Any other key is left out. `[[Name]]` and `![[Name]]` become `note:linkName "Name"` on their
+block. `#a/b` becomes the concept `urn:note:concept:name:a%2Fb`, `skos:broader` the concept of
+`a`.
 
 ## License
 

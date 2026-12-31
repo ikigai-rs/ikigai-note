@@ -11,6 +11,10 @@ that carries it.
   `urn:knowledge:graph:source:{s}` graphs run under the caller's capability. New dependencies:
   `ikigai-core`, `ikigai-knowledge`, `ikigai-store` (default features off), `oxrdf`, `oxttl`,
   `serde_json`, `percent-encoding`, `async-trait`.
+- The `note` pack's Markdown mapping, `pack/note/mapping/markdown.rq`, tested over the real
+  ikigai-markdown lift of `sample/vault/`.
+- `ikigai_note::space()` names itself `urn:iki:space:note`, and `ikigai-conformance` 0.16 walks
+  every endpoint.
 
 - The repository: a workspace with one empty crate, CI, the agent rules and the accessibility
   statement. No name under `urn:note:` is served yet.

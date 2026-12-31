@@ -48,3 +48,6 @@ ikigai-fs = "0.7.0"
 # The module recipe as one test (`tests/conformance.rs`). 0.16.0 is the conformance on core
 # 0.5; every check runs by default. ⚠ `"0.16.0"` is `<0.17.0`.
 ikigai-conformance = "0.16.0"
+# The Markdown lift with the linked-note profile, so `tests/vault.rs` lifts the sample vault
+# for real and runs the pack's mapping over it. 0.7.1 carries the profile. ⚠ `"0.7.1"` is `<0.8.0`.
+ikigai-markdown = "0.7.1"
