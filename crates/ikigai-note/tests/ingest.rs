@@ -133,7 +133,13 @@ fn issue(
 
 fn host() -> Host {
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let dir = std::env::temp_dir().join(format!("ikigai-note-ingest-{}", std::process::id()));
+    // One directory per host: the tests run at once, and each removes its own when it drops.
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let dir = std::env::temp_dir().join(format!(
+        "ikigai-note-ingest-{}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    ));
     let knowledge = dir.join("knowledge");
     copy(&repo.join("sample/vault"), &knowledge.join("vault"));
     install(&repo.join("pack/note"), &dir);
@@ -248,4 +254,41 @@ fn the_vault_ingested_by_knowledge_answers_its_names() {
          urn:note:page:corpus:vault:name:Garden\n\
          urn:note:page:corpus:vault:name:Orchard\n"
     );
+}
+
+#[test]
+fn a_changed_file_recomputes_its_page_backlinks_and_tags() {
+    let h = host();
+    // Read once, so each answer is in the kernel's cache.
+    assert_eq!(
+        read(&h, "urn:note:tag:corpus:vault:name:alpha").unwrap(),
+        "urn:note:page:corpus:vault:name:Seeds\n"
+    );
+    let before = read(&h, "urn:note:backlink:corpus:vault:name:Home").unwrap();
+    assert_eq!(before.lines().count(), 3, "{before}");
+    // Seeds.org loses its tag and gains a link to Home; the host cuts the file's thread and
+    // ingests the org source again, as a watcher would.
+    std::fs::write(
+        h.dir.join("knowledge/vault/Seeds.org"),
+        "#+TITLE: Seeds\n\n* Notes\nSeeds for the [[Orchard]], sown from [[Home]].\n",
+    )
+    .unwrap();
+    h.kernel
+        .cut(format!("{}vault/Seeds.org", ikigai_knowledge::FILE_PREFIX).as_str());
+    issue(
+        &h.kernel,
+        &ikigai_knowledge::source_graph("vault-org"),
+        Verb::Sink,
+        &[],
+        &Capability::root(),
+    )
+    .expect("ingest again");
+    // The changed page's tag and the backlinks it now gives are recomputed, never stale.
+    assert_eq!(
+        read(&h, "urn:note:tag:corpus:vault:name:alpha").unwrap(),
+        ""
+    );
+    let after = read(&h, "urn:note:backlink:corpus:vault:name:Home").unwrap();
+    assert_eq!(after.lines().count(), 4, "{after}");
+    assert!(after.contains("Seeds.org"), "{after}");
 }
