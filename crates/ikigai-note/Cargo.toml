@@ -54,3 +54,6 @@ ikigai-markdown = "0.7.1"
 # The org lift (`urn:org:lift`), so `tests/vault.rs` lifts the vault's org files for real.
 # 0.7.1 carries the lift. ⚠ `"0.7.1"` is `<0.8.0`.
 ikigai-org = "0.7.1"
+# ikigai-sparql at urn:sparql:construct, where knowledge runs a source's mapping, so
+# `tests/ingest.rs` ingests the sample vault the way a host does. ⚠ `"0.7.1"` is `<0.8.0`.
+ikigai-sparql = "0.7.1"

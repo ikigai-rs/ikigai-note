@@ -12,7 +12,8 @@ that carries it.
   `ikigai-core`, `ikigai-knowledge`, `ikigai-store` (default features off), `oxrdf`, `oxttl`,
   `serde_json`, `percent-encoding`, `async-trait`.
 - The `note` pack's mappings, `pack/note/mapping/markdown.rq` and `pack/note/mapping/org.rq`,
-  tested over the real ikigai-markdown and ikigai-org lifts of `sample/vault/`.
+  tested over the real ikigai-markdown and ikigai-org lifts of `sample/vault/`, and through
+  ikigai-knowledge's own ingest of the vault as two sources in one corpus.
 - `ikigai_note::space()` names itself `urn:iki:space:note`, and `ikigai-conformance` 0.16 walks
   every endpoint.
 

@@ -27,9 +27,9 @@ A host mounts it. The first is
 [ikigai-notebook](https://github.com/ikigai-rs/ikigai-notebook).
 
 Status: the read side is built and tested (`crates/ikigai-note/tests/read.rs`,
-`tests/vault.rs`, `tests/conformance.rs`). The `note` pack has its two mappings; the lenses, the
-reading workspace and the manifest are not built, and nothing here yet runs knowledge's own
-ingest. Writes are a later change. Nothing is published.
+`tests/vault.rs`, `tests/conformance.rs`). The `note` pack has its two mappings, and
+`tests/ingest.rs` ingests the sample vault with ikigai-knowledge's own ingest and reads the
+names over it. The lenses, the reading workspace and the manifest are not built. Writes are a later change. Nothing is published.
 
 ## The resource map, as built
 
@@ -59,6 +59,9 @@ endpoint declares `urn:cap:fs:read:*` (the declaration's read, enforced by the h
 module) and `urn:cap:store:read:graph:*` (enforced by the store as the exact graph's grant).
 
 ### The corpus declaration
+
+A knowledge source has one lift and one mapping, so a vault of Markdown and org files is two
+sources, one per format, and its corpus names both (`tests/ingest.rs`).
 
 ```turtle
 @prefix note: <https://ikigai-rs.dev/ns/note#> .
