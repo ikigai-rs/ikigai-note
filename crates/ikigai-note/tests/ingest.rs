@@ -82,6 +82,29 @@ fn copy(from: &Path, to: &Path) {
     }
 }
 
+/// Install the pack as a host does: each file the manifest lists, at its `install` path under
+/// the config home. Every file of the pack is listed, once.
+fn install(pack: &Path, home: &Path) {
+    let manifest: toml::Table =
+        toml::from_str(&std::fs::read_to_string(pack.join("manifest.toml")).unwrap()).unwrap();
+    let mut listed = std::collections::BTreeSet::new();
+    for file in manifest["file"].as_array().unwrap() {
+        let path = file["path"].as_str().unwrap();
+        let target = home.join(file["install"].as_str().unwrap());
+        assert!(listed.insert(path.to_string()), "{path} is listed twice");
+        std::fs::create_dir_all(target.parent().unwrap()).unwrap();
+        std::fs::copy(pack.join(path), target).unwrap();
+    }
+    let mut present = std::collections::BTreeSet::new();
+    for dir in ["mapping", "lens"] {
+        for entry in std::fs::read_dir(pack.join(dir)).unwrap() {
+            let name = entry.unwrap().file_name().to_string_lossy().into_owned();
+            present.insert(format!("{dir}/{name}"));
+        }
+    }
+    assert_eq!(listed, present, "the manifest lists every file of the pack");
+}
+
 struct Host {
     dir: PathBuf,
     kernel: Kernel,
@@ -113,7 +136,7 @@ fn host() -> Host {
     let dir = std::env::temp_dir().join(format!("ikigai-note-ingest-{}", std::process::id()));
     let knowledge = dir.join("knowledge");
     copy(&repo.join("sample/vault"), &knowledge.join("vault"));
-    copy(&repo.join("pack/note/mapping"), &knowledge.join("mapping"));
+    install(&repo.join("pack/note"), &dir);
     std::fs::create_dir_all(knowledge.join("source")).unwrap();
     for (name, include, lift, mapping) in [
         (
@@ -130,7 +153,7 @@ fn host() -> Host {
                 "@prefix knowledge: <https://ikigai-rs.dev/ns/knowledge#> .
 <> knowledge:documentBase <urn:knowledge:file:path:vault/> ;
    knowledge:lift <{lift}> ;
-   knowledge:mapping <urn:knowledge:file:path:mapping/{mapping}> ;
+   knowledge:mapping <urn:knowledge:file:path:mapping/note/{mapping}> ;
    knowledge:include \"{include}\" .
 "
             ),
@@ -197,10 +220,13 @@ fn the_vault_ingested_by_knowledge_answers_its_names() {
         "urn:note:page:corpus:vault:name:2026-12-30\n\
          urn:note:page:corpus:vault:name:2026-12-31\n\
          urn:note:page:corpus:vault:name:Big%20Idea\n\
+         urn:note:page:corpus:vault:name:Compost\n\
          urn:note:page:corpus:vault:name:Garden\n\
          urn:note:page:corpus:vault:name:Home\n\
          urn:note:page:corpus:vault:name:Orchard\n\
-         urn:note:page:corpus:vault:name:Seeds\n"
+         urn:note:page:corpus:vault:name:Reading\n\
+         urn:note:page:corpus:vault:name:Seeds\n\
+         urn:note:page:corpus:vault:name:Tools\n"
     );
     // A Markdown page's backlinks, across both sources: Big Idea, the journal, and Orchard.
     let back = read(&h, "urn:note:backlink:corpus:vault:name:Home").unwrap();
@@ -218,6 +244,7 @@ fn the_vault_ingested_by_knowledge_answers_its_names() {
     assert_eq!(
         read(&h, "urn:note:tag:corpus:vault:name:project").unwrap(),
         "urn:note:page:corpus:vault:name:Big%20Idea\n\
+         urn:note:page:corpus:vault:name:Compost\n\
          urn:note:page:corpus:vault:name:Garden\n\
          urn:note:page:corpus:vault:name:Orchard\n"
     );

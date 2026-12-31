@@ -1,0 +1,80 @@
+# The note pack: every file, where a host installs it under its config home, and the name the
+# host serves it at once installed. All data; nothing here runs.
+#
+# The mappings are a knowledge source's `knowledge:mapping`, read through ikigai-knowledge's
+# file mount (`urn:knowledge:file:path:{path}`, jailed to the config home's `knowledge`
+# directory). The lenses are ikigai-ui lenses: a host binds each `.json` at
+# `urn:iki:ui:lens:name:{lens}` and its `.rq` at `urn:iki:ui:lens:name:{lens}:query`.
+
+[pack]
+name = "note"
+
+[[file]]
+path = "mapping/markdown.rq"
+install = "knowledge/mapping/note/markdown.rq"
+name = "urn:knowledge:file:path:mapping/note/markdown.rq"
+
+[[file]]
+path = "mapping/org.rq"
+install = "knowledge/mapping/note/org.rq"
+name = "urn:knowledge:file:path:mapping/note/org.rq"
+
+[[file]]
+path = "lens/backlink.json"
+install = "ui/lens/note-backlink.json"
+name = "urn:iki:ui:lens:name:note-backlink"
+
+[[file]]
+path = "lens/backlink.rq"
+install = "ui/lens/note-backlink.rq"
+name = "urn:iki:ui:lens:name:note-backlink:query"
+
+[[file]]
+path = "lens/mention.json"
+install = "ui/lens/note-mention.json"
+name = "urn:iki:ui:lens:name:note-mention"
+
+[[file]]
+path = "lens/mention.rq"
+install = "ui/lens/note-mention.rq"
+name = "urn:iki:ui:lens:name:note-mention:query"
+
+[[file]]
+path = "lens/tag-tree.json"
+install = "ui/lens/note-tag-tree.json"
+name = "urn:iki:ui:lens:name:note-tag-tree"
+
+[[file]]
+path = "lens/tag-tree.rq"
+install = "ui/lens/note-tag-tree.rq"
+name = "urn:iki:ui:lens:name:note-tag-tree:query"
+
+[[file]]
+path = "lens/journal.json"
+install = "ui/lens/note-journal.json"
+name = "urn:iki:ui:lens:name:note-journal"
+
+[[file]]
+path = "lens/journal.rq"
+install = "ui/lens/note-journal.rq"
+name = "urn:iki:ui:lens:name:note-journal:query"
+
+[[file]]
+path = "lens/property.json"
+install = "ui/lens/note-property.json"
+name = "urn:iki:ui:lens:name:note-property"
+
+[[file]]
+path = "lens/property.rq"
+install = "ui/lens/note-property.rq"
+name = "urn:iki:ui:lens:name:note-property:query"
+
+[[file]]
+path = "lens/local-graph.json"
+install = "ui/lens/note-local-graph.json"
+name = "urn:iki:ui:lens:name:note-local-graph"
+
+[[file]]
+path = "lens/local-graph.rq"
+install = "ui/lens/note-local-graph.rq"
+name = "urn:iki:ui:lens:name:note-local-graph:query"

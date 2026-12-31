@@ -60,3 +60,5 @@ ikigai-sparql = "0.7.1"
 # ikigai-ui's lens format, so `tests/vault.rs` parses each of the pack's lenses with the
 # parser a host uses and checks its query is read-only. ⚠ `"0.7.0"` is `<0.8.0`.
 ikigai-ui = "0.7.0"
+# The pack's manifest is TOML, read by `tests/ingest.rs` to install the pack.
+toml = "0.8"

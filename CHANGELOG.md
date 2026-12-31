@@ -16,6 +16,7 @@ that carries it.
   ikigai-knowledge's own ingest of the vault as two sources in one corpus.
 - The `note` pack's six lenses in ikigai-ui's lens format: backlinks, mentions, the tag tree,
   the journal by date, page properties, and the local graph bounded at 1,000 nodes.
+- `pack/note/manifest.toml`: every file of the pack, where a host installs it, and its name.
 - `ikigai_note::space()` names itself `urn:iki:space:note`, and `ikigai-conformance` 0.16 walks
   every endpoint.
 

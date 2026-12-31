@@ -213,10 +213,13 @@ fn the_lifted_vault_answers_every_name() {
         "urn:note:page:corpus:vault:name:2026-12-30\n\
          urn:note:page:corpus:vault:name:2026-12-31\n\
          urn:note:page:corpus:vault:name:Big%20Idea\n\
+         urn:note:page:corpus:vault:name:Compost\n\
          urn:note:page:corpus:vault:name:Garden\n\
          urn:note:page:corpus:vault:name:Home\n\
          urn:note:page:corpus:vault:name:Orchard\n\
-         urn:note:page:corpus:vault:name:Seeds\n"
+         urn:note:page:corpus:vault:name:Reading\n\
+         urn:note:page:corpus:vault:name:Seeds\n\
+         urn:note:page:corpus:vault:name:Tools\n"
     );
     // A page by title and by its `alias::`.
     assert_eq!(
@@ -269,11 +272,13 @@ fn the_lifted_vault_answers_every_name() {
         read(&h, "urn:note:tag:corpus:vault", &[]).unwrap(),
         "urn:note:tag:corpus:vault:name:alpha\n\
          urn:note:tag:corpus:vault:name:project\n\
-         urn:note:tag:corpus:vault:name:project/alpha\n"
+         urn:note:tag:corpus:vault:name:project/alpha\n\
+         urn:note:tag:corpus:vault:name:project/beta\n"
     );
     assert_eq!(
         read(&h, "urn:note:tag:corpus:vault:name:project", &[]).unwrap(),
         "urn:note:page:corpus:vault:name:Big%20Idea\n\
+         urn:note:page:corpus:vault:name:Compost\n\
          urn:note:page:corpus:vault:name:Garden\n\
          urn:note:page:corpus:vault:name:Orchard\n"
     );

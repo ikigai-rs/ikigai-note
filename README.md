@@ -29,8 +29,8 @@ A host mounts it. The first is
 Status: the read side is built and tested (`crates/ikigai-note/tests/read.rs`,
 `tests/vault.rs`, `tests/conformance.rs`). The `note` pack has its two mappings, and
 `tests/ingest.rs` ingests the sample vault with ikigai-knowledge's own ingest and reads the
-names over it. The pack's six lenses are built; the
-reading workspace and the manifest are not. Writes are a later change. Nothing is published.
+names over it. The pack's six lenses and its manifest are
+built; the reading workspace is not. Writes are a later change. Nothing is published.
 
 ## The resource map, as built
 
@@ -87,7 +87,9 @@ What a mapping writes into a source's graph, and what the queries read:
 | `<page or block> note:tag <concept>` | a tag; `<concept> a skos:Concept ; skos:notation "a/b" ; skos:broader <parent>` |
 ## The `note` pack
 
-`pack/note/` holds data only: two mappings and six lenses.
+`pack/note/` holds data only: two mappings, six lenses, and `manifest.toml`, which lists every
+file, where a host installs it under its config home, and the name the host serves it at.
+`tests/ingest.rs` installs the pack from the manifest and checks it lists every file once.
 
 - `mapping/markdown.rq`: the SPARQL CONSTRUCT a knowledge source names as its
   `knowledge:mapping`, run over the structure ikigai-markdown lifts with its linked-note profile
