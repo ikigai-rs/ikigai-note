@@ -1,0 +1,6 @@
+# Every page's title.
+PREFIX dcterms: <http://purl.org/dc/terms/>
+SELECT DISTINCT ?title WHERE {
+  ?page dcterms:title ?title .
+}
+ORDER BY ?title

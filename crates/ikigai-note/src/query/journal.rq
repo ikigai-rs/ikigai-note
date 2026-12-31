@@ -1,0 +1,3 @@
+# Whether the document ?page, bound as a term, is a page of the corpus: it has a title.
+PREFIX dcterms: <http://purl.org/dc/terms/>
+SELECT ?page ?title WHERE { ?page dcterms:title ?title . }

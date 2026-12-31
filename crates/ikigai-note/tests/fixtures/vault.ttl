@@ -1,0 +1,36 @@
+# The vault's graph in the shape the pack's mappings produce: what ingest writes to
+# urn:knowledge:graph:source:vault. Pages are knowledge documents; blocks are part of them.
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix note: <https://ikigai-rs.dev/ns/note#> .
+@prefix d: <urn:knowledge:document:source:vault:id:> .
+
+d:Home.md dcterms:title "Home" ; note:tag <urn:note:concept:name:project> .
+<urn:knowledge:document:source:vault:id:Home.md#block-1> dcterms:isPartOf d:Home.md ;
+    note:text "Start at [[Big Idea]] and walk the Garden." ; note:linkName "Big Idea" .
+<urn:knowledge:document:source:vault:id:Home.md#block-2> dcterms:isPartOf d:Home.md ;
+    note:text "Welcome home. ^intro" ; note:blockId "intro" .
+
+<urn:knowledge:document:source:vault:id:Big%20Idea.md> dcterms:title "Big Idea" ; skos:altLabel "BI" .
+<urn:knowledge:document:source:vault:id:Big%20Idea.md#block-1>
+    dcterms:isPartOf <urn:knowledge:document:source:vault:id:Big%20Idea.md> ;
+    note:text "The big idea came from [[Home]]. #project/alpha" ; note:linkName "Home" ;
+    note:tag <urn:note:concept:name:project%2Falpha> .
+
+d:Garden.md dcterms:title "Garden" .
+<urn:knowledge:document:source:vault:id:Garden.md#block-1> dcterms:isPartOf d:Garden.md ;
+    note:text "A note about the big idea, with no link to it." .
+<urn:knowledge:document:source:vault:id:Garden.md#block-2> dcterms:isPartOf d:Garden.md ;
+    note:text "See [[BI]]." ; note:linkName "BI" .
+
+d:Twin.md dcterms:title "Twin" .
+d:Other.md dcterms:title "Other" ; skos:altLabel "Twin" .
+
+<urn:knowledge:document:source:vault:id:journal/2026-12-30.md> dcterms:title "2026-12-30" .
+<urn:knowledge:document:source:vault:id:journal/2026-12-30.md#block-1>
+    dcterms:isPartOf <urn:knowledge:document:source:vault:id:journal/2026-12-30.md> ;
+    note:text "Planted the Garden." .
+
+<urn:note:concept:name:project> a skos:Concept ; skos:notation "project" .
+<urn:note:concept:name:project%2Falpha> a skos:Concept ; skos:notation "project/alpha" ;
+    skos:broader <urn:note:concept:name:project> .

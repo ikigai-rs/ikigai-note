@@ -1,0 +1,383 @@
+//! The read side under a host-shaped kernel: this crate's space, the file module the host
+//! binds at `urn:note:file:path:{path}`, and the store holding each corpus's graph. Every
+//! request runs under a scoped capability, never root (root only seeds the store).
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use ikigai_core::{
+    ArgRef, Capability, EndpointSpace, Error, Fallback, Iri, Kernel, Request, Space, UriTemplate,
+    Verb,
+};
+
+const VAULT: &str = include_str!("fixtures/vault.ttl");
+const WORK: &str = include_str!("fixtures/work.ttl");
+const DECLARE_VAULT: &str = "@prefix note: <https://ikigai-rs.dev/ns/note#> .
+<> note:source \"vault\" ;
+   note:journalSource \"vault\" ;
+   note:journalPattern \"journal/{date}.md\" ;
+   note:tagScheme <urn:note:tag:corpus:vault> .
+";
+const DECLARE_WORK: &str = "@prefix note: <https://ikigai-rs.dev/ns/note#> .
+<> note:source \"work\" .
+";
+
+struct Host {
+    dir: PathBuf,
+    kernel: Kernel,
+}
+
+impl Drop for Host {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+fn host(tag: &str) -> Host {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let dir = std::env::temp_dir().join(format!(
+        "ikigai-note-{}-{}-{tag}",
+        std::process::id(),
+        NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    ));
+    std::fs::create_dir_all(dir.join("note/corpus")).unwrap();
+    std::fs::write(dir.join("note/corpus/vault.ttl"), DECLARE_VAULT).unwrap();
+    std::fs::write(dir.join("note/corpus/work.ttl"), DECLARE_WORK).unwrap();
+    let files = EndpointSpace::new().bind(
+        UriTemplate::parse(ikigai_note::FILE_TEMPLATE).unwrap(),
+        ikigai_fs::FileEndpoint::new(dir.join("note")).cacheable(),
+    );
+    let store = ikigai_store::DurableStore::in_memory().unwrap();
+    let spaces: Vec<Arc<dyn Space>> = vec![
+        Arc::new(ikigai_note::space()),
+        Arc::new(files),
+        Arc::new(ikigai_store::space(store)),
+    ];
+    let kernel = Kernel::new(Arc::new(Fallback::new(spaces)));
+    let host = Host { dir, kernel };
+    seed(&host, "vault", VAULT);
+    seed(&host, "work", WORK);
+    host
+}
+
+/// Put a corpus's graph in the store, as ingest would.
+fn seed(h: &Host, source: &str, turtle: &str) {
+    let (prefixes, body): (Vec<&str>, Vec<&str>) =
+        turtle.lines().partition(|l| l.starts_with("@prefix"));
+    let prefixes: String = prefixes
+        .iter()
+        .map(|l| {
+            let l = l
+                .trim_start_matches("@prefix")
+                .trim_end()
+                .trim_end_matches('.');
+            format!("PREFIX {l}\n")
+        })
+        .collect();
+    let graph = ikigai_knowledge::source_graph(source);
+    let update = format!(
+        "{prefixes}INSERT DATA {{ GRAPH <{graph}> {{\n{}\n}} }}",
+        body.join("\n")
+    );
+    issue(
+        h,
+        "urn:iki:store:graph-update",
+        Verb::Sink,
+        &[("graph", &graph), ("content", &update)],
+        &Capability::root(),
+    )
+    .expect("the store takes the graph");
+}
+
+fn issue(
+    h: &Host,
+    iri: &str,
+    verb: Verb,
+    args: &[(&str, &str)],
+    cap: &Capability,
+) -> Result<String, Error> {
+    let mut request = Request::new(verb, Iri::parse(iri.to_string()).unwrap());
+    for (k, v) in args {
+        request = request.with_arg(*k, ArgRef::Inline(v.as_bytes().to_vec()));
+    }
+    futures::executor::block_on(h.kernel.issue(request, cap))
+        .map(|r| String::from_utf8(r.bytes.to_vec()).unwrap())
+}
+
+/// A caller granted the corpus `corpus`: its declaration's file and its graph, nothing more.
+fn grant(h: &Host, corpus: &str) -> Capability {
+    Capability::scoped([
+        format!("urn:cap:fs:read:{}", h.dir.join("note").display()),
+        ikigai_store::cap_read_graph(&ikigai_knowledge::source_graph(corpus)),
+    ])
+}
+
+fn read(h: &Host, iri: &str) -> Result<String, Error> {
+    issue(h, iri, Verb::Source, &[], &grant(h, "vault"))
+}
+
+fn detail(e: Error) -> String {
+    match e {
+        Error::NotFound(s) | Error::Conflict(s) => s,
+        Error::InvalidArgument { detail, .. } => detail,
+        other => panic!("an unexpected refusal: {other:?}"),
+    }
+}
+
+const HOME: &str = "urn:knowledge:document:source:vault:id:Home.md";
+const BIG: &str = "urn:knowledge:document:source:vault:id:Big%20Idea.md";
+
+#[test]
+fn the_vocabulary_is_served_as_turtle() {
+    let h = host("vocabulary");
+    let ttl = read(&h, "urn:note:vocabulary").unwrap();
+    assert!(ttl.contains("note:linkName a rdf:Property"));
+}
+
+#[test]
+fn a_page_by_title_and_by_alias() {
+    let h = host("page");
+    assert_eq!(
+        read(&h, "urn:note:page:corpus:vault:name:Home").unwrap(),
+        format!("{HOME}\n")
+    );
+    assert_eq!(
+        read(&h, "urn:note:page:corpus:vault:name:Big%20Idea").unwrap(),
+        format!("{BIG}\n")
+    );
+    assert_eq!(
+        read(&h, "urn:note:page:corpus:vault:name:BI").unwrap(),
+        format!("{BIG}\n")
+    );
+}
+
+#[test]
+fn a_page_graph_face_states_what_the_graph_says_of_it() {
+    let h = host("page-graph");
+    let ttl = issue(
+        &h,
+        "urn:note:page:corpus:vault:name:BI",
+        Verb::Source,
+        &[("as", "text/turtle")],
+        &grant(&h, "vault"),
+    )
+    .unwrap();
+    assert!(ttl.contains("Big Idea") && ttl.contains("BI"), "{ttl}");
+}
+
+#[test]
+fn no_page_is_not_found_in_one_sentence() {
+    let h = host("page-none");
+    let e = read(&h, "urn:note:page:corpus:vault:name:Nowhere").unwrap_err();
+    assert_eq!(
+        detail(e),
+        "No page named `Nowhere` in the corpus `vault`: check the title or an alias, or list the pages at urn:note:page:corpus:vault."
+    );
+}
+
+#[test]
+fn two_candidates_are_a_conflict_naming_each() {
+    let h = host("page-twin");
+    let e = read(&h, "urn:note:page:corpus:vault:name:Twin").unwrap_err();
+    assert!(matches!(e, Error::Conflict(_)));
+    assert_eq!(
+        detail(e),
+        "The name `Twin` names 2 pages in the corpus `vault` (urn:knowledge:document:source:vault:id:Other.md, urn:knowledge:document:source:vault:id:Twin.md): give each a distinct title or alias."
+    );
+}
+
+#[test]
+fn the_page_list_names_every_page() {
+    let h = host("page-list");
+    assert_eq!(
+        read(&h, "urn:note:page:corpus:vault").unwrap(),
+        "urn:note:page:corpus:vault:name:2026-12-30\n\
+         urn:note:page:corpus:vault:name:Big%20Idea\n\
+         urn:note:page:corpus:vault:name:Garden\n\
+         urn:note:page:corpus:vault:name:Home\n\
+         urn:note:page:corpus:vault:name:Other\n\
+         urn:note:page:corpus:vault:name:Twin\n"
+    );
+}
+
+#[test]
+fn a_block_by_id() {
+    let h = host("block");
+    assert_eq!(
+        read(&h, "urn:note:block:corpus:vault:page:Home:id:intro").unwrap(),
+        format!("{HOME}#block-2\n")
+    );
+    let e = read(&h, "urn:note:block:corpus:vault:page:Home:id:gone").unwrap_err();
+    assert_eq!(
+        detail(e),
+        "No block `gone` on the page `Home` in the corpus `vault`: check the block's id."
+    );
+}
+
+#[test]
+fn a_journal_day_and_a_bad_date() {
+    let h = host("journal");
+    assert_eq!(
+        read(&h, "urn:note:journal:corpus:vault:date:2026-12-30").unwrap(),
+        "urn:knowledge:document:source:vault:id:journal/2026-12-30.md\n"
+    );
+    let e = read(&h, "urn:note:journal:corpus:vault:date:2026-12-31").unwrap_err();
+    assert_eq!(
+        detail(e),
+        "No journal page for 2026-12-31 in the corpus `vault`: nothing was written that day."
+    );
+    for bad in ["2026-13-01", "2026-02-30", "yesterday", "2026-1-01"] {
+        let e = read(&h, &format!("urn:note:journal:corpus:vault:date:{bad}")).unwrap_err();
+        assert_eq!(
+            detail(e),
+            format!("The date `{bad}` is not a day written YYYY-MM-DD: name the journal day as, for example, 2026-12-31.")
+        );
+    }
+}
+
+#[test]
+fn the_tag_scheme_and_a_narrower_tags_pages() {
+    let h = host("tag");
+    assert_eq!(
+        read(&h, "urn:note:tag:corpus:vault").unwrap(),
+        "urn:note:tag:corpus:vault:name:project\nurn:note:tag:corpus:vault:name:project/alpha\n"
+    );
+    let ttl = issue(
+        &h,
+        "urn:note:tag:corpus:vault",
+        Verb::Source,
+        &[("as", "text/turtle")],
+        &grant(&h, "vault"),
+    )
+    .unwrap();
+    assert!(ttl.contains("skos/core#broader"), "{ttl}");
+    assert!(ttl.contains("pageCount"), "{ttl}");
+    // `project` is carried by Home and, through the narrower `project/alpha`, by Big Idea.
+    assert_eq!(
+        read(&h, "urn:note:tag:corpus:vault:name:project").unwrap(),
+        "urn:note:page:corpus:vault:name:Big%20Idea\nurn:note:page:corpus:vault:name:Home\n"
+    );
+    assert_eq!(
+        read(&h, "urn:note:tag:corpus:vault:name:project%2Falpha").unwrap(),
+        "urn:note:page:corpus:vault:name:Big%20Idea\n"
+    );
+}
+
+#[test]
+fn backlinks_by_title_and_by_alias() {
+    let h = host("backlink");
+    assert_eq!(
+        read(&h, "urn:note:backlink:corpus:vault:name:Big%20Idea").unwrap(),
+        format!("urn:knowledge:document:source:vault:id:Garden.md#block-2\n{HOME}#block-1\n")
+    );
+    assert_eq!(
+        read(&h, "urn:note:backlink:corpus:vault:name:Home").unwrap(),
+        format!("{BIG}#block-1\n")
+    );
+}
+
+#[test]
+fn mentions_with_no_vector_index_mounted() {
+    let h = host("mention");
+    assert_eq!(
+        read(&h, "urn:note:mention:corpus:vault:name:Big%20Idea").unwrap(),
+        "urn:knowledge:document:source:vault:id:Garden.md#block-1\n"
+    );
+}
+
+#[test]
+fn search_answers_names_only() {
+    let h = host("search");
+    let found = issue(
+        &h,
+        "urn:note:search:corpus:vault",
+        Verb::Source,
+        &[("q", "garden")],
+        &grant(&h, "vault"),
+    )
+    .unwrap();
+    assert_eq!(
+        found,
+        "urn:note:page:corpus:vault:name:Garden\n\
+         urn:knowledge:document:source:vault:id:Home.md#block-1\n\
+         urn:knowledge:document:source:vault:id:journal/2026-12-30.md#block-1\n"
+    );
+    // A hostile query is a value, never syntax.
+    let hostile = issue(
+        &h,
+        "urn:note:search:corpus:vault",
+        Verb::Source,
+        &[("q", "\" ) } } DROP ALL #")],
+        &grant(&h, "vault"),
+    )
+    .unwrap();
+    assert_eq!(hostile, "");
+    let e = issue(
+        &h,
+        "urn:note:search:corpus:vault",
+        Verb::Source,
+        &[("q", "  ")],
+        &grant(&h, "vault"),
+    )
+    .unwrap_err();
+    assert_eq!(
+        detail(e),
+        "The search `q` is empty: give the words to search for."
+    );
+}
+
+#[test]
+fn a_grant_for_one_corpus_answers_nothing_of_another() {
+    let h = host("grant");
+    // Granted `work`: its pages are answered.
+    assert_eq!(
+        issue(
+            &h,
+            "urn:note:page:corpus:work",
+            Verb::Source,
+            &[],
+            &grant(&h, "work")
+        )
+        .unwrap(),
+        "urn:note:page:corpus:work:name:Secret%20Plan\n"
+    );
+    // Granted only `vault`: every name of `work` is refused by the store, and a search of
+    // the vault never reaches the work corpus's text.
+    for iri in [
+        "urn:note:page:corpus:work",
+        "urn:note:page:corpus:work:name:Secret%20Plan",
+        "urn:note:tag:corpus:work",
+        "urn:note:backlink:corpus:work:name:Secret%20Plan",
+    ] {
+        let e = read(&h, iri).unwrap_err();
+        assert!(matches!(e, Error::Denied(_)), "{iri}: {e:?}");
+    }
+    let e = issue(
+        &h,
+        "urn:note:search:corpus:work",
+        Verb::Source,
+        &[("q", "secret")],
+        &grant(&h, "vault"),
+    )
+    .unwrap_err();
+    assert!(matches!(e, Error::Denied(_)), "{e:?}");
+    let found = issue(
+        &h,
+        "urn:note:search:corpus:vault",
+        Verb::Source,
+        &[("q", "secret")],
+        &grant(&h, "vault"),
+    )
+    .unwrap();
+    assert_eq!(found, "");
+}
+
+#[test]
+fn an_undeclared_corpus_is_not_found() {
+    let h = host("undeclared");
+    let e = read(&h, "urn:note:page:corpus:nope").unwrap_err();
+    assert_eq!(
+        detail(e),
+        "No corpus `nope` is declared: write corpus/nope.ttl in the note config home."
+    );
+}

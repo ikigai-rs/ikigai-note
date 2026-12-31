@@ -1,0 +1,10 @@
+# The blocks with the id ?id on the pages whose title or alias is ?name; both bound as terms.
+PREFIX dcterms: <http://purl.org/dc/terms/>
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+PREFIX note: <https://ikigai-rs.dev/ns/note#>
+SELECT DISTINCT ?block ?page ?name ?id WHERE {
+  ?page dcterms:title|skos:altLabel ?name .
+  ?block dcterms:isPartOf ?page ;
+         note:blockId ?id .
+}
+ORDER BY ?block

@@ -26,7 +26,60 @@ page with every link to it, as one change that refuses as a whole if any file mo
 A host mounts it. The first is
 [ikigai-notebook](https://github.com/ikigai-rs/ikigai-notebook).
 
-Status: scaffold. This page describes the design. Nothing is built and nothing is published.
+Status: the read side is built and tested (`crates/ikigai-note/tests/read.rs`); writes, the
+`note` pack and the end-to-end ingest of a sample vault are not built yet. Nothing is published.
+
+## The resource map, as built
+
+Every name but the vocabulary reads the corpus declaration first, then asks the store's scoped
+doors (`urn:iki:store:graph-select`, `urn:iki:store:graph-construct`) over the corpus's graphs,
+one `urn:knowledge:graph:source:{s}` per declared source, under the CALLER's capability. The
+queries are files in `crates/ikigai-note/src/query/`; every value a query takes (a name, an id,
+`q=`) reaches the store as a term through `bindings=`, built by `ikigai_store::sparql`, never
+spliced into the text.
+
+| name | kind | answer | query |
+|---|---|---|---|
+| `urn:note:vocabulary` | resource | the terms this crate adds, as Turtle | none |
+| `urn:note:corpus:name:{c}` | atom | the declaration `corpus/{c}.ttl` read through `urn:note:file:path:{path}`: its sources, one per line | none |
+| `urn:note:page:corpus:{c}:name:{n}` | alias rule | the document whose `dcterms:title` or `skos:altLabel` is `{n}`; as Turtle, what the graph states of it. None: NotFound. More than one: Conflict naming each | `page.rq`, `describe.rq` |
+| `urn:note:page:corpus:{c}` | composition | every page name, one per line | `page-list.rq` |
+| `urn:note:block:corpus:{c}:page:{n}:id:{id}` | alias rule | the block of that page whose `note:blockId` is `{id}` | `page.rq`, `block.rq`, `describe.rq` |
+| `urn:note:journal:corpus:{c}:date:{date}` | alias rule | the knowledge document at the declared pattern for that day; anything but a real `YYYY-MM-DD` is InvalidArgument | `journal.rq`, `describe.rq` |
+| `urn:note:tag:corpus:{c}` | composition | every tag's name; as Turtle, each a `skos:Concept` with `skos:broader` and `note:pageCount` | `tag-scheme.rq`, `tag-scheme-graph.rq` |
+| `urn:note:tag:corpus:{c}:name:{t}` | composition | the pages carrying `{t}` or a narrower tag | `tag.rq` |
+| `urn:note:backlink:corpus:{c}:name:{n}` | composition | every block that links to the page by its title or an alias; as Turtle, each `dcterms:isPartOf` its page | `backlink.rq`, `backlink-graph.rq` |
+| `urn:note:mention:corpus:{c}:name:{n}` | composition | blocks on other pages whose text holds the title or an alias and that do not link to it | `mention.rq` |
+| `urn:note:search:corpus:{c}` (`q=`) | composition | pages (by name) whose title or alias holds `q`, then blocks (by IRI) whose text does; names only | `search.rq` |
+
+Faces: `text/plain` by default, one name per line; `text/turtle` where the table says so. Each
+endpoint declares `urn:cap:fs:read:*` (the declaration's read, enforced by the host's file
+module) and `urn:cap:store:read:graph:*` (enforced by the store as the exact graph's grant).
+
+### The corpus declaration
+
+```turtle
+@prefix note: <https://ikigai-rs.dev/ns/note#> .
+<> note:source "vault" ;                      # a knowledge source; one or more
+   note:journalSource "vault" ;
+   note:journalPattern "journal/{date}.md" ;
+   note:tagScheme <urn:note:tag:corpus:vault> .
+```
+
+### The graph the names read
+
+What a mapping writes into a source's graph, and what the queries read:
+
+| statement | meaning |
+|---|---|
+| `<page> dcterms:title "…"` | a page and its title; the page is the knowledge document |
+| `<page> skos:altLabel "…"` | an alias |
+| `<block> dcterms:isPartOf <page>` | a block of a page |
+| `<block> note:text "…"` | the block's text, which mentions and search read |
+| `<block> note:blockId "…"` | the id the lift gave the block |
+| `<block> note:linkName "…"` | a link, by the name it gives its target (resolved on read: a mapping sees one document) |
+| `<page or block> note:tag <concept>` | a tag; `<concept> a skos:Concept ; skos:notation "a/b" ; skos:broader <parent>` |
+
 
 ## License
 

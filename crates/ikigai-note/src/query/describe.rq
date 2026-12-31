@@ -1,0 +1,2 @@
+# What the graph states about ?focus, bound as a term by the caller: the graph face of an alias.
+CONSTRUCT { ?focus ?p ?o } WHERE { ?focus ?p ?o . }

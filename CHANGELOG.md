@@ -5,5 +5,12 @@ that carries it.
 
 ## Unreleased
 
+- The read side (ledger #4824): `urn:note:vocabulary`, the corpus declaration
+  `urn:note:corpus:name:{c}`, and the page, page list, block, journal, tag scheme, tag,
+  backlink, mention and search names, each a stored SPARQL query over the corpus's
+  `urn:knowledge:graph:source:{s}` graphs run under the caller's capability. New dependencies:
+  `ikigai-core`, `ikigai-knowledge`, `ikigai-store` (default features off), `oxrdf`, `oxttl`,
+  `serde_json`, `percent-encoding`, `async-trait`.
+
 - The repository: a workspace with one empty crate, CI, the agent rules and the accessibility
   statement. No name under `urn:note:` is served yet.

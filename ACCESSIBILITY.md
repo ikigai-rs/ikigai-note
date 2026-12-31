@@ -20,7 +20,7 @@ Adapted from the [ACCESSIBILITY.md template](https://github.com/mgifford/ACCESSI
 | Private channel | [private vulnerability reporting](https://github.com/ikigai-rs/ikigai-note/security/advisories/new), for anything security-sensitive |
 | Target | WCAG 2.2 Level AA, for any page or terminal that presents this output |
 | Status | Evaluation in progress. No conformance claim. |
-| Last reviewed | 2026-12-08 |
+| Last reviewed | 2026-12-31 |
 | Next review | when the crate first emits an error sentence, a face or a description |
 
 ## Commitment
@@ -35,13 +35,30 @@ what has not been tested.
 
 ### In scope
 
-Nothing yet. The repository is a scaffold: the crate has no functions. As it adds output
-people read, each kind is listed here with its form and its test:
+Each refusal is one sentence that names what was wrong and what to do, pinned exactly by a test
+in `crates/ikigai-note/tests/read.rs`:
 
-- the sentences that refuse a request (a page that does not exist, a block edited after its
-  file changed, a rename that could not rewrite every link, a write to a read-only source);
-- the text faces of its names (a page, a block, a tag's pages, a search's answers);
-- each endpoint's own description, which a client shows as help.
+| Refusal | Sentence | Test |
+|---|---|---|
+| no page | No page named `{n}` in the corpus `{c}`: check the title or an alias, or list the pages at urn:note:page:corpus:{c}. | `no_page_is_not_found_in_one_sentence` |
+| two pages | The name `{n}` names {k} pages in the corpus `{c}` ({each}): give each a distinct title or alias. | `two_candidates_are_a_conflict_naming_each` |
+| no block | No block `{id}` on the page `{n}` in the corpus `{c}`: check the block's id. | `a_block_by_id` |
+| no journal day | No journal page for {date} in the corpus `{c}`: nothing was written that day. | `a_journal_day_and_a_bad_date` |
+| bad date | The date `{date}` is not a day written YYYY-MM-DD: name the journal day as, for example, 2026-12-31. | `a_journal_day_and_a_bad_date` |
+| empty search | The search `q` is empty: give the words to search for. | `search_answers_names_only` |
+| no corpus | No corpus `{c}` is declared: write corpus/{c}.ttl in the note config home. | `an_undeclared_corpus_is_not_found` |
+
+Sentences not yet pinned by a test: a corpus name that is not plain, a corpus naming no
+source, a corpus declaring no journal, a declaration that is not valid Turtle, a face that is
+not served, and a name that is not UTF-8 once decoded.
+
+The text faces: every list (page list, tag scheme, a tag's pages, backlinks, mentions, search)
+is one name per line with nothing else on the line, pinned exactly by the tests above, so it
+reads the same aloud as on a screen. An alias rule's text face is one name.
+
+Still to come: the refusals of writes (a block edited after its file changed, a rename that
+could not rewrite every link, a write to a read-only source), and each endpoint's own
+description, which a client shows as help.
 
 ### Not currently in scope
 
@@ -58,18 +75,21 @@ terminal control characters from untrusted input; American English.
 
 ## Conformance status
 
-No conformance claim. There is no output to evaluate yet.
+No conformance claim.
 
 ## Evidence
 
 | Check | Result | Evidence |
 |---|---|---|
-| Refusal sentences pinned by tests | Blocked | the crate emits no refusal yet |
-| Text faces read by a screen reader | Blocked | no face exists yet; no screen-reader session has been run |
+| Refusal sentences pinned by tests | Pass | seven sentences pinned with `assert_eq!` in `crates/ikigai-note/tests/read.rs` (`cargo test`); six more are not yet pinned, listed under "In scope" |
+| Text faces are one name per line | Pass | every list face asserted exactly in `crates/ikigai-note/tests/read.rs` |
+| No terminal control characters from untrusted input | Blocked | a name echoed in a refusal is the caller's own decoded input and is not yet stripped of control characters; no test covers it |
+| Text faces read by a screen reader | Blocked | no screen-reader session has been run |
 
 ## Known limitations
 
-None known, because nothing is emitted yet.
+- A refusal echoes the name the caller gave, decoded; a name holding a control character would
+  reach a terminal as given. Not yet tested.
 
 ## Contributor requirements
 
@@ -95,6 +115,7 @@ output people read.
 
 ### Change history
 
+- 2026-12-31: the read side's refusals and text faces (ledger #4824).
 - 2026-12-08: first version, for the scaffold.
 
 ## References
