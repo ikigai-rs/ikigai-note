@@ -45,3 +45,6 @@ getrandom04 = { package = "getrandom", version = "0.4", features = ["wasm_js"] }
 futures = "0.3"
 # The file module a host binds at `urn:note:file:path:{path}`. ⚠ `"0.7.0"` is `<0.8.0`.
 ikigai-fs = "0.7.0"
+# The module recipe as one test (`tests/conformance.rs`). 0.16.0 is the conformance on core
+# 0.5; every check runs by default. ⚠ `"0.16.0"` is `<0.17.0`.
+ikigai-conformance = "0.16.0"

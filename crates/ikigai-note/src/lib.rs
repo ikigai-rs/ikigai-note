@@ -121,7 +121,7 @@ pub fn space() -> EndpointSpace {
     let space = bind(space, TAG_SCHEME_TEMPLATE, Kind::TagScheme);
     let space = bind(space, BACKLINK_TEMPLATE, Kind::Backlink);
     let space = bind(space, MENTION_TEMPLATE, Kind::Mention);
-    bind(space, SEARCH_TEMPLATE, Kind::Search)
+    bind(space, SEARCH_TEMPLATE, Kind::Search).named(ikigai_core::space_iri("note"))
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
