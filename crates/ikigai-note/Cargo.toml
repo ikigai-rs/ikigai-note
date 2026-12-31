@@ -51,3 +51,6 @@ ikigai-conformance = "0.16.0"
 # The Markdown lift with the linked-note profile, so `tests/vault.rs` lifts the sample vault
 # for real and runs the pack's mapping over it. 0.7.1 carries the profile. ⚠ `"0.7.1"` is `<0.8.0`.
 ikigai-markdown = "0.7.1"
+# The org lift (`urn:org:lift`), so `tests/vault.rs` lifts the vault's org files for real.
+# 0.7.1 carries the lift. ⚠ `"0.7.1"` is `<0.8.0`.
+ikigai-org = "0.7.1"

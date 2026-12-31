@@ -27,9 +27,9 @@ A host mounts it. The first is
 [ikigai-notebook](https://github.com/ikigai-rs/ikigai-notebook).
 
 Status: the read side is built and tested (`crates/ikigai-note/tests/read.rs`,
-`tests/vault.rs`, `tests/conformance.rs`). The `note` pack has its Markdown mapping only: the org
-mapping, the lenses, the reading workspace and the manifest are not built, and nothing here yet
-runs knowledge's own ingest. Writes are a later change. Nothing is published.
+`tests/vault.rs`, `tests/conformance.rs`). The `note` pack has its two mappings; the lenses, the
+reading workspace and the manifest are not built, and nothing here yet runs knowledge's own
+ingest. Writes are a later change. Nothing is published.
 
 ## The resource map, as built
 
@@ -83,24 +83,30 @@ What a mapping writes into a source's graph, and what the queries read:
 | `<page or block> note:tag <concept>` | a tag; `<concept> a skos:Concept ; skos:notation "a/b" ; skos:broader <parent>` |
 ## The `note` pack
 
-`pack/note/` holds data only. Today it holds one file:
+`pack/note/` holds data only. Today it holds two files:
 
 - `mapping/markdown.rq`: the SPARQL CONSTRUCT a knowledge source names as its
   `knowledge:mapping`, run over the structure ikigai-markdown lifts with its linked-note profile
   switched on (`md:wikilink`, `md:tag`, `md:blockAddress`, `md:property`, `md:embed`). It writes
   the graph above, with no blank nodes. `tests/vault.rs` lifts `sample/vault/` with the real
   lift, runs this mapping in the store, and reads every name over the result.
+- `mapping/org.rq`: the same graph from ikigai-org's `urn:org:lift`. `#+TITLE:` is the title and
+  `#+ALIAS:` an alias. A heading or a paragraph is a block, and a heading's `ID` property is
+  its id. `[[target]]` is a link. A heading's tags, its own or inherited from `#+FILETAGS:`,
+  are tags. Org tags name no broader tag. `tests/vault.rs`
+  (`the_org_files_give_the_same_links_and_tags`) lifts the vault's two org files through the
+  real lift.
 
-A page's title is its file name without `.md`. A property line whose key the mapping knows
+A Markdown page's title is its file name without `.md`. A property whose key a mapping knows
 becomes a statement in Dublin Core or SKOS:
 
-| property line | predicate |
-|---|---|
-| `alias:: X` | `skos:altLabel` |
-| `author:: X` | `dcterms:creator` |
-| `date:: X` | `dcterms:date` |
-| `source:: X` | `dcterms:source` |
-| `description:: X` | `dcterms:description` |
+| Markdown | org (keyword or drawer property) | predicate |
+|---|---|---|
+| `alias:: X` | `#+ALIAS: X` | `skos:altLabel` |
+| `author:: X` | `AUTHOR` | `dcterms:creator` |
+| `date:: X` | `DATE` | `dcterms:date` |
+| `source:: X` | `SOURCE` | `dcterms:source` |
+| `description:: X` | `DESCRIPTION` | `dcterms:description` |
 
 Any other key is left out. `[[Name]]` and `![[Name]]` become `note:linkName "Name"` on their
 block. `#a/b` becomes the concept `urn:note:concept:name:a%2Fb`, `skos:broader` the concept of

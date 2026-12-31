@@ -1,0 +1,71 @@
+# The note pack's mapping for org files lifted by ikigai-org (`urn:org:lift`). A knowledge
+# source names it as its `knowledge:mapping`; it runs over one document's structure and writes
+# the same graph the Markdown mapping does (README, "The graph the names read"). No blank nodes.
+#
+# - A page is the document; its title is `#+TITLE:`, its alias `#+ALIAS:` (skos:altLabel).
+# - `AUTHOR`, `DATE`, `SOURCE` and `DESCRIPTION`, as a keyword or in a property drawer, are
+#   dcterms:creator, dcterms:date, dcterms:source and dcterms:description.
+# - A block is a heading or a paragraph, part of its page, with its text. A heading's `ID`
+#   property is its note:blockId.
+# - `[[target]]` and `[[target][label]]` are note:linkName "target" on their block, resolved on
+#   read.
+# - A heading's tag, inherited or its own, is the SKOS concept urn:note:concept:name:{tag}.
+#   Org tags name no broader tag.
+PREFIX org: <https://ikigai-rs.dev/ns/org#>
+PREFIX dcterms: <http://purl.org/dc/terms/>
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+PREFIX note: <https://ikigai-rs.dev/ns/note#>
+CONSTRUCT {
+  ?doc dcterms:title ?title .
+  ?doc skos:altLabel ?alias .
+  ?doc ?predicate ?pvalue .
+  ?block dcterms:isPartOf ?doc ;
+         note:text ?text ;
+         note:blockId ?id ;
+         note:linkName ?target ;
+         note:tag ?concept .
+  ?concept a skos:Concept ;
+           skos:notation ?tag .
+}
+WHERE {
+  ?doc a org:Document .
+  {
+    ?title_node a org:Keyword ; org:document ?doc ; org:key "TITLE" ; org:value ?title .
+  }
+  UNION
+  {
+    ?alias_node a org:Keyword ; org:document ?doc ; org:key "ALIAS" ; org:value ?alias .
+  }
+  UNION
+  {
+    VALUES (?key ?predicate) {
+      ("AUTHOR" dcterms:creator)
+      ("DATE" dcterms:date)
+      ("SOURCE" dcterms:source)
+      ("DESCRIPTION" dcterms:description)
+    }
+    { ?property a org:Keyword } UNION { ?property a org:Property }
+    ?property org:document ?doc ; org:key ?key ; org:value ?pvalue .
+  }
+  UNION
+  {
+    { ?block a org:Heading } UNION { ?block a org:Paragraph }
+    ?block org:document ?doc ; org:text ?text .
+  }
+  UNION
+  {
+    ?block a org:Heading ; org:document ?doc ; org:drawer ?drawer .
+    ?drawer org:property ?id_property .
+    ?id_property org:key "ID" ; org:value ?id .
+  }
+  UNION
+  {
+    ?link a org:Link ; org:document ?doc ; org:block ?block ; org:href ?target .
+  }
+  UNION
+  {
+    ?block a org:Heading ; org:document ?doc ; org:tag ?tag_node .
+    ?tag_node org:name ?tag .
+    BIND (IRI(CONCAT("urn:note:concept:name:", ENCODE_FOR_URI(?tag))) AS ?concept)
+  }
+}

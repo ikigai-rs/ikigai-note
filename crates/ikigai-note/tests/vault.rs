@@ -13,6 +13,7 @@ use ikigai_core::{
 };
 
 const MAPPING: &str = include_str!("../../../pack/note/mapping/markdown.rq");
+const ORG_MAPPING: &str = include_str!("../../../pack/note/mapping/org.rq");
 const DECLARE: &str = "@prefix note: <https://ikigai-rs.dev/ns/note#> .
 <> note:source \"vault\" ; note:journalSource \"vault\" ; note:journalPattern \"journal/{date}.md\" .
 ";
@@ -30,7 +31,7 @@ fn markdown_files(dir: &Path, base: &Path, out: &mut Vec<String>) {
     for path in entries {
         if path.is_dir() {
             markdown_files(&path, base, out);
-        } else if path.extension().is_some_and(|e| e == "md") {
+        } else if path.extension().is_some_and(|e| e == "md" || e == "org") {
             out.push(
                 path.strip_prefix(base)
                     .unwrap()
@@ -68,16 +69,30 @@ impl Drop for Host {
 }
 
 fn host() -> Host {
-    let dir = std::env::temp_dir().join(format!("ikigai-note-vault-{}", std::process::id()));
+    // One directory per host: two tests run at once, and each removes its own when it drops.
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let dir = std::env::temp_dir().join(format!(
+        "ikigai-note-vault-{}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    ));
     std::fs::create_dir_all(dir.join("note/corpus")).unwrap();
     std::fs::write(dir.join("note/corpus/vault.ttl"), DECLARE).unwrap();
     let files = EndpointSpace::new().bind(
         UriTemplate::parse(ikigai_note::FILE_TEMPLATE).unwrap(),
         ikigai_fs::FileEndpoint::new(dir.join("note")).cacheable(),
     );
+    // The org lift reads its `src=` through the kernel: the vault's files, at the names
+    // knowledge gives its documents.
+    let documents = EndpointSpace::new().bind(
+        UriTemplate::parse("urn:knowledge:document:source:vault:id:{path}").unwrap(),
+        ikigai_fs::FileEndpoint::new(vault()),
+    );
     let spaces: Vec<Arc<dyn Space>> = vec![
         Arc::new(ikigai_note::space()),
         Arc::new(files),
+        Arc::new(documents),
+        Arc::new(ikigai_org::lift::lift_space()),
         Arc::new(ikigai_store::space(
             ikigai_store::DurableStore::in_memory().unwrap(),
         )),
@@ -109,10 +124,29 @@ fn host() -> Host {
             source: None,
         };
         let structure = format!("urn:test:structure:{n}");
-        let triples: String = ikigai_markdown::lift(&text, &doc, &profile)
-            .iter()
-            .map(|q| format!("{} {} {} .\n", q.subject, q.predicate, q.object))
-            .collect();
+        let org = path.ends_with(".org");
+        let triples: String = if org {
+            // The org lift answers N-Quads in the document's own graph; the statements are
+            // kept and the graph name dropped, as ingest keeps them in the source's graph.
+            let quads = issue(
+                &kernel,
+                "urn:org:lift",
+                Verb::Source,
+                &[("src", &document)],
+                &root,
+            )
+            .expect("the org lift");
+            let graph = format!(" <{document}> .");
+            quads
+                .lines()
+                .map(|l| format!("{} .\n", l.strip_suffix(&graph).expect("one graph")))
+                .collect()
+        } else {
+            ikigai_markdown::lift(&text, &doc, &profile)
+                .iter()
+                .map(|q| format!("{} {} {} .\n", q.subject, q.predicate, q.object))
+                .collect()
+        };
         issue(
             &kernel,
             "urn:iki:store:graph-update",
@@ -133,7 +167,7 @@ fn host() -> Host {
             Verb::Source,
             &[
                 ("graph", &structure),
-                ("query", MAPPING),
+                ("query", if org { ORG_MAPPING } else { MAPPING }),
                 ("as", "application/n-triples"),
             ],
             &root,
@@ -180,7 +214,9 @@ fn the_lifted_vault_answers_every_name() {
          urn:note:page:corpus:vault:name:2026-12-31\n\
          urn:note:page:corpus:vault:name:Big%20Idea\n\
          urn:note:page:corpus:vault:name:Garden\n\
-         urn:note:page:corpus:vault:name:Home\n"
+         urn:note:page:corpus:vault:name:Home\n\
+         urn:note:page:corpus:vault:name:Orchard\n\
+         urn:note:page:corpus:vault:name:Seeds\n"
     );
     // A page by title and by its `alias::`.
     assert_eq!(
@@ -213,11 +249,13 @@ fn the_lifted_vault_answers_every_name() {
         read(&h, "urn:note:journal:corpus:vault:date:2026-12-31", &[]).unwrap(),
         "urn:knowledge:document:source:vault:id:journal/2026-12-31.md\n"
     );
-    // Backlinks to Home: Big Idea's link and the journal's.
+    // Backlinks to Home: Big Idea's link, the journal's, and the org file Orchard's.
     let back = read(&h, "urn:note:backlink:corpus:vault:name:Home", &[]).unwrap();
-    assert_eq!(back.lines().count(), 2, "{back}");
+    assert_eq!(back.lines().count(), 3, "{back}");
     assert!(
-        back.contains("Big%20Idea.md") && back.contains("journal/2026-12-31.md"),
+        back.contains("Big%20Idea.md")
+            && back.contains("journal/2026-12-31.md")
+            && back.contains("Orchard.org"),
         "{back}"
     );
     // Backlinks to Big Idea: by title from Home, by alias from Garden.
@@ -229,15 +267,20 @@ fn the_lifted_vault_answers_every_name() {
     // Tags: the scheme, and `project`'s pages include the narrower `project/alpha`'s.
     assert_eq!(
         read(&h, "urn:note:tag:corpus:vault", &[]).unwrap(),
-        "urn:note:tag:corpus:vault:name:project\nurn:note:tag:corpus:vault:name:project/alpha\n"
+        "urn:note:tag:corpus:vault:name:alpha\n\
+         urn:note:tag:corpus:vault:name:project\n\
+         urn:note:tag:corpus:vault:name:project/alpha\n"
     );
     assert_eq!(
         read(&h, "urn:note:tag:corpus:vault:name:project", &[]).unwrap(),
-        "urn:note:page:corpus:vault:name:Big%20Idea\nurn:note:page:corpus:vault:name:Garden\n"
+        "urn:note:page:corpus:vault:name:Big%20Idea\n\
+         urn:note:page:corpus:vault:name:Garden\n\
+         urn:note:page:corpus:vault:name:Orchard\n"
     );
     // A mention: Garden's first block names the big idea without linking.
     let mentions = read(&h, "urn:note:mention:corpus:vault:name:Big%20Idea", &[]).unwrap();
     assert!(mentions.contains("Garden.md"), "{mentions}");
+    assert!(mentions.contains("Seeds.org"), "{mentions}");
     // Search answers names.
     let found = read(&h, "urn:note:search:corpus:vault", &[("q", "garden")]).unwrap();
     assert!(
@@ -245,4 +288,41 @@ fn the_lifted_vault_answers_every_name() {
         "{found}"
     );
     assert!(found.lines().all(|l| l.starts_with("urn:")), "{found}");
+}
+
+#[test]
+fn the_org_files_give_the_same_links_and_tags() {
+    let h = host();
+    let orchard = "urn:knowledge:document:source:vault:id:Orchard.org";
+    // `#+TITLE:` names the page.
+    assert_eq!(
+        read(&h, "urn:note:page:corpus:vault:name:Orchard", &[]).unwrap(),
+        format!("{orchard}\n")
+    );
+    // A heading's ID is its block id.
+    let block = read(&h, "urn:note:block:corpus:vault:page:Orchard:id:plant", &[]).unwrap();
+    assert!(block.starts_with("urn:org:node:document:"), "{block}");
+    // `[[Garden]]` in an org file is a backlink of Garden, as `[[Garden]]` in Markdown is.
+    let back = read(&h, "urn:note:backlink:corpus:vault:name:Garden", &[]).unwrap();
+    assert!(back.contains("Orchard.org"), "{back}");
+    assert!(back.contains("journal/2026-12-31.md"), "{back}");
+    // A Markdown file's backlink from an org file, and an org file's from an org file.
+    let back = read(&h, "urn:note:backlink:corpus:vault:name:Orchard", &[]).unwrap();
+    assert!(back.contains("Seeds.org"), "{back}");
+    // An org tag, its own or inherited from `#+FILETAGS:`, is a tag like a Markdown `#tag`.
+    assert_eq!(
+        read(&h, "urn:note:tag:corpus:vault:name:alpha", &[]).unwrap(),
+        "urn:note:page:corpus:vault:name:Seeds\n"
+    );
+    // `:AUTHOR:` in a drawer is dcterms:creator, as `author::` is.
+    let ttl = read(
+        &h,
+        "urn:note:page:corpus:vault:name:Orchard",
+        &[("as", "text/turtle")],
+    )
+    .unwrap();
+    assert!(
+        ttl.contains("http://purl.org/dc/terms/creator") && ttl.contains("Ada"),
+        "{ttl}"
+    );
 }
